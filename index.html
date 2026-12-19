@@ -250,7 +250,7 @@ dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);bord
   <p class="hint" style="margin:0 0 6px">This clears the current screens, scenarios, media, audio and models. Save first if you want to keep them.</p>
   <div class="row"><button id="nw-save">Save first</button><button id="nw-ok" class="on">Start new</button><button id="nw-x">Cancel</button></div>
 </dialog>
-<datalist id="pitches"><option value="1.5"><option value="1.95"><option value="2.6"><option value="2.9"><option value="3.9"><option value="4.8"><option value="5.9"><option value="10.4"></datalist>
+<datalist id="pitches"><option value="1.5"><option value="1.95"><option value="2.6"><option value="2.9"><option value="3.9"><option value="4.62"><option value="5.9"><option value="10.4"></datalist>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -260,7 +260,8 @@ dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);bord
 {
 const $=id=>document.getElementById(id);
 const rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
-const PITCHES=[0.9,1.2,1.25,1.5,1.56,1.875,1.95,2.5,2.6,2.84,2.9,3.47,3.9,4.8,5.95,6.25,8,10,16];
+const PITCH_NAME={4.62:'P4.6'}; // panels sold under a rounded name
+const PITCHES=[0.9,1.2,1.25,1.5,1.56,1.875,1.95,2.5,2.6,2.84,2.9,3.47,3.9,4.62,5.95,6.25,8,10,16];
 const COLORS=['#4f7bff','#ff5c8a','#21c7a8','#ffb23f','#a77bff','#3fc1ff','#ff7a45','#9ad14b'];
 // typical cabinet figures used for estimates
 const KG_M2=30, WMAX_M2=650, WAVG_M2=220;
@@ -614,7 +615,7 @@ function renderProps(){
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
   if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
   R.innerHTML=`<div class="ph"><input id="p-name" data-k="name" type="text" aria-label="Screen name"><label class="chk"><input id="p-vis" data-k="vis" type="checkbox">On</label></div>
-  <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">P${p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label>${F('curve','Curve °',1)}</div>
+  <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">${PITCH_NAME[p]||'P'+p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label>${F('curve','Curve °',1)}</div>
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
