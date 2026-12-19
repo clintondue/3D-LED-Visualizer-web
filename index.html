@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D LED Visualizer</title>
-<meta name="claude:search" content="A 3D previsualization tool for LED video screens on a stage, in the spirit of media-server software such as disguise d3. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
+<title>StageWall Previz</title>
+<meta name="claude:search" content="StageWall Previz, a 3D previsualization tool for LED video screens on a stage, in the spirit of media-server software such as disguise d3. You build a stage with flat, curved, column, floor and ribbon LED screens, import OBJ models of a set or venue, give each screen its own image or video, save several scenarios of the show, set panel size and pixel pitch, map each screen into an output feed raster and play test patterns, generative content or your own image or video, save several scenarios of the show across them. Dark pro-software interface with a 3D viewport, screen list, properties inspector, feed power and weight totals.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -36,7 +36,7 @@ header h1 b{color:var(--acc)}
 .sp{flex:1}
 </style>
 <header>
-  <h1><b>3D</b> LED Visualizer</h1>
+  <h1><b>StageWall</b> Previz</h1>
   <select id="cam" aria-label="Camera"><option value="">Camera…</option><option value="fit">Fit all screens (F)</option><option value="foh">Front of house</option><option value="wide">Wide</option><option value="side">Side</option><option value="top">Top</option></select>
   <div class="seg" title="Gizmo mode (W / E)"><button id="m-move" class="on">Move</button><button id="m-rot">Rotate</button></div>
   <span class="sp"></span>
@@ -1064,7 +1064,7 @@ addEventListener('keydown',e=>{
 
 const io=$('io');
 function toast(t){const h=$('hud');h.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>h.textContent='',3500)}
-function showFileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `3D-LED-show_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`}
+function showFileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `StageWall-show_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`}
 let lastName='';
 const cleanName=n=>(n||'').replace(/\.(json|zip)$/i,'').replace(/[\\/:*?"<>|#&'`]+/g,'').replace(/\s+/g,' ').trim();
 function blankShow(){
@@ -1099,7 +1099,7 @@ const hasMedia=()=>collectMedia().files.length>0;
 async function saveShow(name){
   const a=act();if(a)a.snap=snap();
   const {files,man}=collectMedia(),pack=files.length>0;
-  const show=Object.assign({app:'3D LED Visualizer',saved:new Date().toISOString()},state);
+  const show=Object.assign({app:'StageWall Previz',saved:new Date().toISOString()},state);
   let data=JSON.stringify(show,null,1);
   if(pack){
     const used=new Set();
