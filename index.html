@@ -250,7 +250,7 @@ dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);bord
   <p class="hint" style="margin:0 0 6px">This clears the current screens, scenarios, media, audio and models. Save first if you want to keep them.</p>
   <div class="row"><button id="nw-save">Save first</button><button id="nw-ok" class="on">Start new</button><button id="nw-x">Cancel</button></div>
 </dialog>
-<datalist id="pitches"><option value="1.5"><option value="1.9"><option value="2.6"><option value="2.9"><option value="3.9"><option value="4.8"><option value="5.9"><option value="10.4"></datalist>
+<datalist id="pitches"><option value="1.5"><option value="1.95"><option value="2.6"><option value="2.9"><option value="3.9"><option value="4.8"><option value="5.9"><option value="10.4"></datalist>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -260,7 +260,7 @@ dialog textarea{width:100%;height:260px;background:#0f1218;color:var(--ink);bord
 {
 const $=id=>document.getElementById(id);
 const rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
-const PITCHES=[0.9,1.2,1.25,1.5,1.56,1.875,1.9,2.5,2.6,2.84,2.9,3.47,3.9,4.8,5.95,6.25,8,10,16];
+const PITCHES=[0.9,1.2,1.25,1.5,1.56,1.875,1.95,2.5,2.6,2.84,2.9,3.47,3.9,4.8,5.95,6.25,8,10,16];
 const COLORS=['#4f7bff','#ff5c8a','#21c7a8','#ffb23f','#a77bff','#3fc1ff','#ff7a45','#9ad14b'];
 // typical cabinet figures used for estimates
 const KG_M2=30, WMAX_M2=650, WAVG_M2=220;
