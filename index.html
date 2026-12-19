@@ -344,15 +344,59 @@ ground.rotation.x=-Math.PI/2;scene.add(ground);
 const grid=new THREE.GridHelper(80,80,0x2a3142,0x181c26);grid.position.y=.003;scene.add(grid);
 
 const people=new THREE.Group();scene.add(people);
-const pm=new THREE.MeshStandardMaterial({color:0x3a4150,roughness:.85});
-const bodyG=new THREE.CylinderGeometry(.2,.24,1.45,10);bodyG.translate(0,.725,0);
-const headG=new THREE.SphereGeometry(.13,12,10);headG.translate(0,1.62,0);
-for(const [x,y,z] of [[-2.5,0,0.5],[1.5,0,-1],[4,0,1.5]]){const b=new THREE.Mesh(bodyG,pm),h=new THREE.Mesh(headG,pm);b.position.set(x,y,z);h.position.set(x,y,z);people.add(b,h)}
+/* people for scale: jointed low-poly figures, one InstancedMesh per body part so a full crowd stays cheap */
 {
-  const N=240,ib=new THREE.InstancedMesh(bodyG,pm,N),ih=new THREE.InstancedMesh(headG,pm,N),m=new THREE.Matrix4();let n=0;
-  const r1=i=>{const v=Math.sin(i*12.9898)*43758.5453;return v-Math.floor(v)};
-  for(let r=0;r<12;r++)for(let c=0;c<20;c++){const x=-9.5+c+(r1(n)-.5)*.6,z=7+r*1.1+(r1(n+99)-.5)*.5;m.makeTranslation(x,0,z);ib.setMatrixAt(n,m);ih.setMatrixAt(n,m);n++}
-  people.add(ib,ih);
+  let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const pick=a=>a[Math.floor(rnd()*a.length)];
+  const SKIN=['#f1c7a5','#e0ac85','#c68642','#8d5524','#5c3a21','#ffdbac','#d9a07a'];
+  const TOP=['#1f2937','#111827','#374151','#7f1d1d','#1e3a8a','#14532d','#d1d5db','#78350f','#4c1d95','#0f172a','#9f1239','#e5e7eb','#155e75'];
+  const PANTS=['#111827','#1f2937','#1e3a5f','#3f3f46','#292524','#334155'];
+  const HAIR=['#0b0b0b','#2b1a10','#4a2f1b','#8b6b3d','#1a1a1a','#3b2314'];
+  const G={
+    shoe:new THREE.BoxGeometry(.11,.08,.27),
+    leg:new THREE.CylinderGeometry(.075,.06,.82,8),
+    hip:new THREE.BoxGeometry(.36,.18,.22),
+    torso:new THREE.CylinderGeometry(.2,.165,.56,10),
+    neck:new THREE.CylinderGeometry(.05,.055,.1,8),
+    head:new THREE.SphereGeometry(.11,12,10),
+    hair:new THREE.SphereGeometry(.117,12,8,0,Math.PI*2,0,Math.PI*.55),
+    arm:new THREE.CylinderGeometry(.055,.045,.62,8).translate(0,-.31,0),
+    hand:new THREE.SphereGeometry(.05,8,6).translate(0,-.66,0)
+  };
+  const parts=['shoe','shoe','leg','leg','hip','torso','neck','head','hair','arm','arm','hand','hand'];
+  const crowd=[];
+  // performers on stage, facing the audience
+  [[-2.5,.5,0,'out'],[1.5,-1,.15,'up1'],[4,1.5,-.2,'down']].forEach(([x,z,ry,pose])=>crowd.push({x,z,ry,s:1.02,pose}));
+  // audience, facing the stage, a few turned to chat
+  for(let r=0;r<12;r++)for(let c=0;c<20;c++){
+    if(rnd()<.08)continue;
+    const turn=rnd()<.12?(rnd()-.5)*2.2:(rnd()-.5)*.5;
+    crowd.push({x:-9.5+c+(rnd()-.5)*.7,z:7+r*1.1+(rnd()-.5)*.55,ry:Math.PI+turn,s:.9+rnd()*.2,pose:rnd()<.22?(rnd()<.5?'up2':'up1'):'down'});
+  }
+  const N=crowd.length,mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85,metalness:0});
+  const meshes={};for(const k of new Set(parts))meshes[k]=new THREE.InstancedMesh(G[k],mat,N*parts.filter(p=>p===k).length);
+  const used={};for(const k in meshes)used[k]=0;
+  const M=new THREE.Matrix4(),L=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),P=new THREE.Vector3(),Sc=new THREE.Vector3(),C=new THREE.Color();
+  const put=(k,x,y,z,rx,ry,rz,sx,sy,sz,col)=>{e.set(rx,ry,rz);q.setFromEuler(e);L.compose(P.set(x,y,z),q,Sc.set(sx,sy,sz));const i=used[k]++;meshes[k].setMatrixAt(i,new THREE.Matrix4().multiplyMatrices(M,L));meshes[k].setColorAt(i,C.set(col))};
+  crowd.forEach(p=>{
+    q.setFromEuler(e.set(0,p.ry,0));M.compose(P.set(p.x,0,p.z),q.clone(),Sc.set(p.s,p.s*(.96+rnd()*.08),p.s));
+    const skin=pick(SKIN),top=pick(TOP),pants=pick(PANTS),hair=pick(HAIR),shoe=rnd()<.25?'#e5e7eb':'#0f0f10',wide=.95+rnd()*.15;
+    put('shoe',-.1,.04,.04,0,0,0,1,1,1,shoe);put('shoe',.1,.04,.04,0,0,0,1,1,1,shoe);
+    put('leg',-.1,.49,0,0,0,.02,1,1,1,pants);put('leg',.1,.49,0,0,0,-.02,1,1,1,pants);
+    put('hip',0,.93,0,0,0,0,wide,1,1,pants);
+    put('torso',0,1.27,0,0,0,0,wide,1,.62,top);
+    put('neck',0,1.59,0,0,0,0,1,1,1,skin);
+    put('head',0,1.74,.01,0,0,0,.92,1.1,1,skin);
+    put('hair',0,1.765,-.012,-.15,0,0,.95,1.05,1.04,hair);
+    // arms hang from the shoulders; poses lift one or both
+    const A={down:[.12,.12,.05,.05],up1:[.12,2.75,.05,.2],up2:[2.8,2.8,.15,.15],out:[1.25,1.1,-.2,-.25]}[p.pose]||[.12,.12,.05,.05];
+    const sl=-.24*wide,sr=.24*wide;
+    put('arm',sl,1.51,0,A[2],0,-A[0],1,1,1,top);put('arm',sr,1.51,0,A[3],0,A[1],1,1,1,top);
+    put('hand',sl,1.51,0,A[2],0,-A[0],1,1,1,skin);put('hand',sr,1.51,0,A[3],0,A[1],1,1,1,skin);
+  });
+  for(const k in meshes){meshes[k].count=used[k];meshes[k].instanceMatrix.needsUpdate=true;if(meshes[k].instanceColor)meshes[k].instanceColor.needsUpdate=true;people.add(meshes[k])}
+  // a cool back light from the stage outlines the crowd like show lighting
+  const rim=new THREE.DirectionalLight(0x7aa2ff,.55);rim.position.set(0,7,-12);people.add(rim);
 }
 
 /* ---------- content canvas (the output feed raster) ---------- */
