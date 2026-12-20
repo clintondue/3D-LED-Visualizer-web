@@ -25,6 +25,18 @@ input[type=number],input[type=text]{background:#0f1218;border:1px solid var(--ln
 </style>
 </head>
 <body>
+<script>
+/* if the app can't start, show why instead of a loading message that never ends */
+(function(){
+  function say(t){var l=document.getElementById('loading');if(!l||l.getAttribute('data-err'))return;l.setAttribute('data-err','1');l.style.cssText+=';padding:24px;text-align:center;white-space:pre-wrap;color:#ff8fab;font-size:13px';l.textContent='The 3D engine couldn\'t start.\n\n'+t+'\n\n'+(/^(?!.*(Chrome|Chromium|CriOS|Edg|Firefox|FxiOS)).*Safari/.test(navigator.userAgent)?'Safari can\'t start 3D graphics (WebGL) on this computer. Open this page in Chrome or Firefox instead. In Safari, this is often caused by Lockdown Mode (System Settings ▸ Privacy & Security) and can be fixed by turning it off or restarting the Mac.':'Try another browser such as Chrome or Firefox, check that hardware acceleration is turned on in the browser\'s settings, or restart the computer.')}
+  window.__ledvizSay=say;
+  addEventListener('error',function(e){
+    var t=e.target;
+    if(t&&t.tagName==='SCRIPT'&&t.src){say('A file didn\'t load: '+t.src.split('/').slice(-2).join('/'));return}
+    if(e.message)say(e.message+(e.filename?'\n('+e.filename.split('/').pop()+', line '+e.lineno+')':''));
+  },true);
+})();
+</script>
 
 <style>
 header{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--ln);background:var(--pn);flex-wrap:wrap}
@@ -214,7 +226,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   <select id="c-src" aria-label="Content">
     <option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="media">Your media</option><option value="black">Black</option>
   </select>
-  <select id="c-map" aria-label="Mapping"><option value="span">Span across screens</option><option value="each">Fill each screen</option></select>
+  <select id="c-map" aria-label="Mapping"><option value="span">Span across screens</option></select>
   <input id="c-text" type="text" aria-label="Crawl text" placeholder="Crawl text">
   <span class="file"><button tabindex="-1">Load media</button><input id="c-file" type="file" accept="image/*,video/*" aria-label="Load image or video"></span>
   <span class="sp"></span>
@@ -328,7 +340,28 @@ const byId=id=>state.screens.find(s=>s.id===id);
 
 /* ---------- three.js scene ---------- */
 const vp=$('vp');
-const renderer=new THREE.WebGLRenderer({antialias:true});
+// Some Macs hand out a WebGL context that is already lost, especially right at startup.
+// Try WebGL 2, then WebGL 1, then without antialiasing; if all fail, reload and try again.
+function makeRenderer(){
+  const tries=[['webgl2',true],['webgl',true],['webgl',false],['experimental-webgl',false]],why=[];
+  for(const [kind,aa] of tries){
+    try{
+      const c=document.createElement('canvas');
+      const gl=c.getContext(kind,{alpha:false,antialias:aa,depth:true,stencil:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'default',failIfMajorPerformanceCaveat:false});
+      if(!gl){why.push(kind+': not available');continue}
+      if(gl.isContextLost()||!gl.getShaderPrecisionFormat(gl.VERTEX_SHADER,gl.HIGH_FLOAT)){why.push(kind+(aa?'':' (no antialias)')+': context lost');continue}
+      return new THREE.WebGLRenderer({canvas:c,context:gl,antialias:aa});
+    }catch(e){why.push(kind+': '+(e&&e.message||e))}
+  }
+  const n=+((location.hash.match(/glretry=(\d)/)||[])[1]||0);
+  if(n<3){location.hash='glretry='+(n+1);setTimeout(()=>location.reload(),700*(n+1));
+    window.__ledvizSay&&__ledvizSay('Starting the 3D engine, try '+(n+2)+' of 4…');throw new Error('retrying WebGL')}
+  window.__ledvizSay&&__ledvizSay('WebGL (3D graphics) could not start on this computer.\n'+why.join('\n'));
+  throw new Error('WebGL unavailable');
+}
+const renderer=makeRenderer();
+if(/glretry=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
+renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 vp.appendChild(renderer.domElement);
 $('loading').remove();
@@ -565,7 +598,7 @@ function drawInto(){
   const L=state.screens;
   if(state.content==='test')L.forEach(testCard);
   else{const fn=FX[state.content]||FX.black;
-    if(state.map==='span'){
+    if(state.map==='span'||state.map==='adv'||state.map==='each'){
       // lay the content over the front view of all screens, then cut each screen's piece out
       const bx=new Map();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
       L.forEach(s=>{const m=meshes.get(s.id);if(!m||!s.vis)return;wb.setFromObject(m);bx.set(s.id,wb.clone());x0=Math.min(x0,wb.min.x);x1=Math.max(x1,wb.max.x);y0=Math.min(y0,wb.min.y);y1=Math.max(y1,wb.max.y)});
@@ -699,7 +732,7 @@ function syncInputs(){
 }
 function renderGlobals(){
   $('v-led').checked=state.led;$('v-ppl').checked=state.people;$('v-aud').value=state.audience||'stand';$('v-aud').disabled=!state.people;renderSeats();
-  $('c-src').value=state.content;$('c-map').value=state.map;$('c-map').disabled=state.content==='test';
+  $('c-src').value=state.content;$('c-map').value='span';$('c-map').disabled=state.content==='test'; // span is the only mapping in the web version
   $('c-text').value=state.text;$('c-text').style.display=state.content==='crawl'?'':'none';
 }
 const SNAPK=['screens','content','map','text','speed','led','people','sel','tin','tout','avol','amute'];
