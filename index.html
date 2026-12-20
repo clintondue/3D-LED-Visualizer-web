@@ -109,7 +109,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     <label class="chk"><input id="v-ppl" type="checkbox">People for scale</label>
     <label style="margin:2px 0 6px 24px">Audience<select id="v-aud" aria-label="Audience"><option value="stand">Standing</option><option value="seat">Seated</option></select></label>
     <div id="seatopts" style="margin:0 0 6px 24px"><div class="g2"><label>Rows<input id="v-rows" type="number" min="1" max="50" step="1"></label><label>Seats per row<input id="v-cols" type="number" min="1" max="80" step="1"></label><label>Seat spacing m<input id="v-sx" type="number" min="0.5" max="2" step="0.05"></label><label>Row spacing m<input id="v-sz" type="number" min="0.7" max="3" step="0.05"></label></div><p id="v-seats" class="note" style="margin-top:4px"></p></div>
-    <p class="note">Drag screens with the gizmo, click one to select it. Drop an image or video onto the view to play it everywhere, or an OBJ file to import it. Give a screen its own media in the inspector. Download a screen's media or a frame from the inspector.</p>
+    <p class="note">Drag screens with the gizmo, click one to select it. Drop an image or video onto the view to put it on the selected screen, or an OBJ file to import it. Give a screen its own media in the inspector. Download a screen's media or a frame from the inspector.</p>
   </aside>
 
   <style>
@@ -193,7 +193,6 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 #tl button{min-height:30px;padding:0 10px;font-size:12px}
 #tc.low{color:var(--pink)}
 #tc{font:500 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--mu);width:74px}
-#c-text{width:180px}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 footer label{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
@@ -223,12 +222,6 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   </div>
   <button id="b-play" aria-label="Play or pause">❚❚</button>
   <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span>
-  <select id="c-src" aria-label="Content">
-    <option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="media">Your media</option><option value="black">Black</option>
-  </select>
-  <select id="c-map" aria-label="Mapping"><option value="span">Span across screens</option></select>
-  <input id="c-text" type="text" aria-label="Crawl text" placeholder="Crawl text">
-  <span class="file"><button tabindex="-1">Load media</button><input id="c-file" type="file" accept="image/*,video/*" aria-label="Load image or video"></span>
   <span class="sp"></span>
   <div id="stats"></div>
 </footer>
@@ -652,7 +645,7 @@ function renderProps(){
   <h3>Position, metres</h3><div class="g3">${F('x','X')}${F('y','Y')}${F('z','Z')}</div>
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
-  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Show content (bar below)</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="black">Black</option></select>
+  <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="black">Black</option></select>
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="image/*,video/*" aria-label="Load media for this screen"></span>
   <label style="margin-top:8px">Fit media<select id="p-fit" data-k="fit"><option value="cover">Fill (crop)</option><option value="contain">Fit (letterbox)</option><option value="stretch">Stretch</option></select></label>
   <p id="p-mname" class="note" style="margin-top:6px"></p>
@@ -732,8 +725,6 @@ function syncInputs(){
 }
 function renderGlobals(){
   $('v-led').checked=state.led;$('v-ppl').checked=state.people;$('v-aud').value=state.audience||'stand';$('v-aud').disabled=!state.people;renderSeats();
-  $('c-src').value=state.content;$('c-map').value='span';$('c-map').disabled=state.content==='test'; // span is the only mapping in the web version
-  $('c-text').value=state.text;$('c-text').style.display=state.content==='crawl'?'':'none';
 }
 const SNAPK=['screens','content','map','text','speed','led','people','sel','tin','tout','avol','amute'];
 const snap=()=>JSON.parse(JSON.stringify(Object.fromEntries(SNAPK.map(k=>[k,state[k]]))));
@@ -902,10 +893,6 @@ for(const [id,k] of [['v-rows','seatRows'],['v-cols','seatCols']]){
   $(id).addEventListener('input',e=>{const v=parseInt(e.target.value);if(!isFinite(v)||v<1)return;state[k]=Math.min(+e.target.max,v);renderSeats();syncScreens()});
   $(id).addEventListener('change',e=>{e.target.value=k==='seatRows'?seatRows():seatCols();renderSeats();commit()});
 }
-$('c-src').onchange=e=>{state.content=e.target.value;renderGlobals();renderProps();dirty=true;commit()};
-$('c-map').onchange=e=>{state.map=e.target.value;dirty=true;commit()};
-$('c-text').oninput=e=>{state.text=e.target.value;dirty=true};
-$('c-text').onchange=()=>commit();
 $('b-play').onclick=()=>{if(!playing&&T>=tOut()-.05){T=state.tin||0;seekAll(T);dirty=true}playing=!playing;$('b-play').textContent=playing?'❚❚':'▶';syncVideos()};
 
 function mediaEl(file){
@@ -927,12 +914,11 @@ function loadScreenMedia(s,file){
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
   s.src='media';dirty=true;renderProps();renderList();commit();
 }
-$('c-file').onchange=e=>loadMedia(e.target.files[0]);
 const vpw=$('vpw');
 vpw.addEventListener('dragover',e=>{e.preventDefault();$('drop').style.display='grid'});
 vpw.addEventListener('dragleave',()=>$('drop').style.display='none');
 vpw.addEventListener('drop',e=>{e.preventDefault();$('drop').style.display='none';const f=e.dataTransfer.files[0];if(f&&/\.obj$/i.test(f.name)){loadObj(f);return}
-  loadMedia(f)});
+  const sc=cur();if(f&&sc){loadScreenMedia(sc,f);toast(f.name+' → '+sc.name)}else if(f)toast('Select a screen first, then drop the file on the view')});
 
 /* tabs, gizmo, camera */
 function setMode(m){tc.setMode(m);$('m-move').classList.toggle('on',m==='translate');$('m-rot').classList.toggle('on',m==='rotate')}
@@ -1247,8 +1233,8 @@ function clipFor(s){
   // returns {label, el, pat}
   if(s.src==='media'){const m=screenMedia.get(mk2(s.id));return m?{label:m.name,el:m.el}:{label:'No media loaded',pat:1}}
   if(s.src)return {label:SRC[s.src]||s.src,pat:1};
-  if(state.content==='media')return media?{label:'Show media · '+(media._file?.name||''),el:media}:{label:'Show media · none',pat:1};
-  return {label:'Show · '+(SRC[state.content]||state.content),pat:1};
+  if(state.content==='media')return media?{label:'Default · '+(media._file?.name||'media'),el:media}:{label:'Default · no media',pat:1};
+  return {label:'Default · '+(SRC[state.content]||state.content),pat:1};
 }
 function renderTracks(){
   const L=tLen(),w=t=>(t/L*100)+'%';
