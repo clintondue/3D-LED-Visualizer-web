@@ -890,9 +890,9 @@ $('m-file').onchange=e=>{loadObj(e.target.files[0]);e.target.value=''};
 
 $('props').addEventListener('input',e=>{
   const el=e.target,md=modelById(state.sel);
-  if(md&&el.dataset.mk){const q=el.dataset.mk;let v=el.type==='checkbox'?el.checked:(el.type==='text'||q==='unit')?el.value:parseFloat(el.value);if(typeof v==='number'&&!isFinite(v))return;if(q==='scale')v=Math.max(.001,v);md[q]=v;applyModel(md);renderMCalc(md);renderModels();return}
+  if(md&&el.dataset.mk){const q=el.dataset.mk;let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||q==='unit')?el.value:parseFloat(el.value);if(typeof v==='number'&&!isFinite(v))return;if(q==='scale')v=Math.max(.001,v);md[q]=v;applyModel(md);renderMCalc(md);renderModels();return}
   const k=el.dataset.k,s=cur();if(!s||!k)return;
-  let v=el.type==='checkbox'?el.checked:(el.type==='text'||k==='src'||k==='fit')?el.value:parseFloat(el.value);
+  let v=el.type==='checkbox'?el.checked:(el.type==='text'&&!el.dataset.calc||k==='src'||k==='fit')?el.value:parseFloat(el.value);
   if(typeof v==='number'&&!isFinite(v))return;
   if(k==='pw'||k==='ph')v=Math.max(1,Math.min(200,Math.round(v)));
   if(k==='panW'||k==='panH')v=Math.max(50,Math.min(2000,v));
@@ -1437,6 +1437,34 @@ new ResizeObserver(()=>{const a=curAudio();if(a)drawWave(a)}).observe($('tlg'));
   for(const k in P)$('pv-'+k).onclick=()=>tog(k);
   addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,dialog')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='[')tog('l');else if(e.key===']')tog('r');else if(e.key==='\\')tog('b')});
   apply();
+}
+/* every number box takes a calculation: 18*0.5, 3840/128, (6+4)*2 … applied on Enter or when leaving the box */
+function calc(src){
+  const t=String(src).replace(/[×xX]/g,'*').replace(/÷/g,'/').replace(/,/g,'.').replace(/\s+/g,'');let i=0;
+  const num=()=>{const m=/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(t.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0])};
+  const atom=()=>{if(t[i]==='-'){i++;return -atom()}if(t[i]==='+'){i++;return atom()}if(t[i]==='('){i++;const v=sum();if(t[i++]!==')')throw 0;return v}return num()};
+  const pow=()=>{let v=atom();if(t[i]==='^'){i++;v=Math.pow(v,pow())}return v};
+  const prod=()=>{let v=pow();for(;;){const o=t[i];if(o==='*'){i++;v*=pow()}else if(o==='/'){i++;v/=pow()}else if(o==='%'){i++;v%=pow()}else return v}};
+  const sum=()=>{let v=prod();for(;;){const o=t[i];if(o==='+'){i++;v+=prod()}else if(o==='-'){i++;v-=prod()}else return v}};
+  if(!t)throw 0;const v=sum();if(i!==t.length||!isFinite(v))throw 0;return v;
+}
+{
+  const plain=/^\s*[-+]?(\d+\.?\d*|\.\d+)?\s*$/;
+  const upgrade=root=>root.querySelectorAll?.('input[type=number]').forEach(el=>{el.type='text';el.inputMode='decimal';el.autocomplete='off';el.spellcheck=false;el.dataset.calc='1';if(!el.title)el.title='Type a number or a calculation, e.g. 18*0.5'});
+  upgrade(document);
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches?.('input[type=number]'))upgrade(n.parentNode);else upgrade(n)}}))).observe(document.body,{childList:true,subtree:true});
+  const fire=el=>{el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
+  const apply=(el,v)=>{const mn=parseFloat(el.min),mx=parseFloat(el.max);if(isFinite(mn))v=Math.max(mn,v);if(isFinite(mx))v=Math.min(mx,v);el.value=String(+v.toFixed(4));el.style.outlineColor='';el.removeAttribute('aria-invalid')};
+  const bad=el=>{el.style.outline='2px solid var(--bad)';el.setAttribute('aria-invalid','true');setTimeout(()=>{el.style.outline=''},1600)};
+  // hold back half-typed calculations from the live handlers
+  addEventListener('input',e=>{const el=e.target;if(el.dataset?.calc&&!plain.test(el.value))e.stopImmediatePropagation()},true);
+  // on change (leaving the box), work the calculation out first, then let the handlers see the result
+  addEventListener('change',e=>{const el=e.target;if(!el.dataset?.calc||el._calcing||plain.test(el.value))return;
+    e.stopImmediatePropagation();try{apply(el,calc(el.value));el._calcing=1;fire(el)}catch(_){bad(el)}finally{el._calcing=0}},true);
+  addEventListener('keydown',e=>{const el=e.target;if(!el.dataset?.calc)return;
+    if(e.key==='Enter'){e.preventDefault();if(plain.test(el.value)){fire(el);return}try{apply(el,calc(el.value));el._calcing=1;fire(el);el.select()}catch(_){bad(el)}finally{el._calcing=0}}
+    else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();let v;try{v=calc(el.value)}catch(_){v=parseFloat(el.value)||0}const st=(parseFloat(el.step)||1)*(e.shiftKey?10:1);apply(el,+(v+(e.key==='ArrowUp'?st:-st)).toFixed(4));el._calcing=1;fire(el);el._calcing=0}
+  },true);
 }
 function loop(now){
   requestAnimationFrame(loop);
