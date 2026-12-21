@@ -595,7 +595,7 @@ const FX={
   bars(x,y,w,h){const c=['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'];c.forEach((k,i)=>{cx.fillStyle=k;cx.fillRect(x+i*w/7,y,w/7+1,h*.72)});const g=cx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#000');g.addColorStop(1,'#fff');cx.fillStyle=g;cx.fillRect(x,y+h*.72,w,h*.28)},
   sweep(x,y,w,h,t){const g=cx.createLinearGradient(x,0,x+w,0);for(let i=0;i<=6;i++)g.addColorStop(i/6,`hsl(${(i*60+t*40)%360},90%,55%)`);cx.fillStyle=g;cx.fillRect(x,y,w,h);const bx=x+((t*.25)%1)*w*1.4-w*.2,bw=w*.08,b=cx.createLinearGradient(bx-bw,0,bx+bw,0);b.addColorStop(0,'rgba(255,255,255,0)');b.addColorStop(.5,'rgba(255,255,255,.9)');b.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=b;cx.fillRect(bx-bw,y,bw*2,h)},
   rings(x,y,w,h,t){cx.fillStyle='#050816';cx.fillRect(x,y,w,h);const ox=x+w/2,oy=y+h/2,R=Math.hypot(w,h)/2,st=R/9,off=(t*st*.8)%st;for(let k=0;k<11;k++){const r=k*st+off;if(r<=0)continue;cx.strokeStyle=`hsl(${(k*28-t*30+720)%360},85%,58%)`;cx.lineWidth=st*.45;cx.beginPath();cx.arc(ox,oy,r,0,7);cx.stroke()}},
-  crawl(x,y,w,h,t){const g=cx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#0a1238');g.addColorStop(1,'#000');cx.fillStyle=g;cx.fillRect(x,y,w,h);const txt=(state.text||' ').toUpperCase(),fs=h*.5;cx.font=`700 ${fs}px 'Space Grotesk',sans-serif`;cx.textBaseline='middle';const tw=cx.measureText(txt).width,p=x+w-((t*w*.2)%(w+tw));const tg=cx.createLinearGradient(p,0,p+tw,0);tg.addColorStop(0,'#4f7bff');tg.addColorStop(.5,'#ffffff');tg.addColorStop(1,'#ff5c8a');cx.fillStyle=tg;cx.fillText(txt,p,y+h/2)},
+  crawl(x,y,w,h,t,txt0){/* transparent background: only the text is drawn */const txt=((txt0??state.text)||' ').toUpperCase(),fs=h*.5;cx.font=`700 ${fs}px 'Space Grotesk',sans-serif`;cx.textBaseline='middle';const tw=cx.measureText(txt).width,p=x+w-((t*w*.2)%(w+tw));const tg=cx.createLinearGradient(p,0,p+tw,0);tg.addColorStop(0,'#4f7bff');tg.addColorStop(.5,'#ffffff');tg.addColorStop(1,'#ff5c8a');cx.fillStyle=tg;cx.fillText(txt,p,y+h/2)},
   media(x,y,w,h,t,el=media,fit='cover'){if(!el){cx.fillStyle='#111';cx.fillRect(x,y,w,h);cx.fillStyle='#8a93a6';cx.font=`600 ${Math.min(h*.12,w*.05)}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('Load or drop an image or video',x+w/2,y+h/2);cx.textAlign='left';return}const iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;if(!iw)return;if(fit==='stretch'){cx.drawImage(el,x,y,w,h);return}const sc=fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);cx.drawImage(el,x+(w-iw*sc)/2,y+(h-ih*sc)/2,iw*sc,ih*sc)},
   black(){}
 };
@@ -644,7 +644,7 @@ function drawInto(){
     cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();cx.fillStyle='#000';cx.fillRect(x,y,w,h);
     if(s.src==='test')testCard(s,i);
     else if(s.src==='media')FX.media(x,y,w,h,T,screenMedia.get(mk2(s.id))?.el,s.fit);
-    else (FX[s.src]||FX.black)(x,y,w,h,T);
+    else (FX[s.src]||FX.black)(x,y,w,h,T,s.text);
     cx.restore();
   });
   L.forEach((s,i)=>{
@@ -655,7 +655,7 @@ function drawInto(){
       if(l.src==='media'){const el=screenMedia.get(lkey(s,l))?.el;if(el)FX.media(x,y,w,h,T,el,l.fit||'contain')}
       else if(l.src==='test')testCard(s,i);
       else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
-      else (FX[l.src]||FX.black)(x,y,w,h,T);
+      else (FX[l.src]||FX.black)(x,y,w,h,T,l.text);
       cx.restore();
     }
   });
@@ -680,6 +680,7 @@ function renderList(){
 const F=(k,l,st=.1,ex='')=>`<label>${l}<input id="p-${k}" data-k="${k}" type="number" step="${st}" ${ex}></label>`;
 function renderProps(){
   const s=cur(),R=$('props'),md=modelById(state.sel);
+  if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(md){renderModelProps(md,R);return}
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
   if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
@@ -691,6 +692,7 @@ function renderProps(){
   <h3>Rotation, degrees</h3><div class="g3">${F('rx','Tilt',1)}${F('ry','Yaw',1)}${F('rz','Roll',1)}</div>
   <h3>Content on this screen</h3>
   <select id="p-src" data-k="src" aria-label="Content on this screen" style="width:100%"><option value="">Default · ${esc(SRC[state.content]||'Test pattern')}</option><option value="media">This screen's own media</option><option value="test">Test pattern</option><option value="bars">Colour bars</option><option value="sweep">Hue sweep</option><option value="rings">Rings</option><option value="crawl">Text crawl</option><option value="black">Black</option></select>
+  ${s.src==='crawl'?`<label style="margin-top:8px">Crawl text<input id="p-text" data-k="text" type="text" placeholder="Type the text to scroll"></label>`:''}
   <span class="file" style="display:flex;margin-top:8px"><button tabindex="-1" style="width:100%">Load media for this screen</button><input id="p-file" type="file" accept="image/*,video/*" aria-label="Load media for this screen"></span>
   <label style="margin-top:8px">Fit media<select id="p-fit" data-k="fit"><option value="cover">Fill (crop)</option><option value="contain">Fit (letterbox)</option><option value="stretch">Stretch</option></select></label>
   <p id="p-mname" class="note" style="margin-top:6px"></p>
@@ -698,6 +700,7 @@ function renderProps(){
   <div id="lyrs">${(s.layers||[]).map((l,i)=>{const m=screenMedia.get(lkey(s,l));return `<div class="lyr" data-li="${i}">
     <div class="lyh"><b>Layer ${i+2}</b><span class="sp"></span><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button><button data-lx aria-label="Remove layer ${i+2}">✕</button></div>
     <select data-lf="src" aria-label="Layer ${i+2} content">${LSRC.map(([v,t])=>`<option value="${v}" ${l.src===v?'selected':''}>${t}</option>`).join('')}</select>
+    ${l.src==='crawl'?`<label style="margin-top:6px">Crawl text<input type="text" data-lf="text" value="${esc(l.text??'Live tonight')}" placeholder="Type the text to scroll" aria-label="Layer ${i+2} crawl text"></label>`:''}
     ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="image/*,video/*" data-lfile aria-label="Load media for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
     <p class="note" style="margin-top:4px">${m?'Loaded: '+esc(m.name):'No media loaded. Transparent PNGs and letterboxed media let the layers below show through.'}</p>`:''}
@@ -800,9 +803,11 @@ function wireLayers(s){
   box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;
     if(t.matches('[data-lfile]')){loadLayerMedia(s,l,t.files[0]);t.value='';return}
     const f=t.dataset.lf;if(!f)return;
+    if(f==='text'){l.text=t.value;dirty=true;commit();renderTracks();return}
     if(f==='show')l.hide=!t.checked;else l[f]=t.value;
     if(f==='src'&&t.value!=='media')dropLayerMedia(s,l);
     syncVideos();dirty=true;renderProps();renderTracks();commit()};
+  box.oninput=e=>{const t=e.target;if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
   box.onclick=e=>{const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
     if(b.dataset.lx!==undefined){dropLayerMedia(s,l);s.layers.splice(i,1)}
     else{const j=i+ +b.dataset.lm;if(j<0||j>=s.layers.length)return;[s.layers[i],s.layers[j]]=[s.layers[j],s.layers[i]]}
@@ -1356,12 +1361,14 @@ const SRC={test:'Test pattern',bars:'Colour bars',sweep:'Hue sweep',rings:'Rings
 function clipFor(s){
   // returns {label, el, pat}
   if(s.src==='media'){const m=screenMedia.get(mk2(s.id));return m?{label:m.name,el:m.el}:{label:'No media loaded',pat:1}}
+  if(s.src==='crawl')return {label:'Text crawl · '+(s.text??state.text??''),pat:1};
   if(s.src)return {label:SRC[s.src]||s.src,pat:1};
   if(state.content==='media')return media?{label:'Default · '+(media._file?.name||'media'),el:media}:{label:'Default · no media',pat:1};
   return {label:'Default · '+(SRC[state.content]||state.content),pat:1};
 }
 function layerClip(s,l){
   if(l.src==='media'){const m=screenMedia.get(lkey(s,l));return m?{label:m.name,el:m.el}:{label:'Empty layer · load media in the inspector',pat:1}}
+  if(l.src==='crawl')return {label:'Text crawl · '+(l.text??'Live tonight'),pat:1};
   return {label:(LSRC.find(x=>x[0]===l.src)||[,'Layer'])[1],pat:1};
 }
 function laneClips(c,col,L,w,top){
