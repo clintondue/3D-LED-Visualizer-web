@@ -1035,6 +1035,19 @@ function dropLayerMedia(s,l){const k=lkey(s,l),old=screenMedia.get(k);screenMedi
 function loadLayerMedia(s,l,file){
   if(!file||!s||!l)return;dropLayerMedia(s,l);
   screenMedia.set(lkey(s,l),{el:mediaEl(file),name:file.name});l.src='media';syncVideos();dirty=true;renderProps();renderTracks();commit();
+  audioFromVideo(file);
+}
+// a video's own sound goes to the scenario's audio track, converted to WAV
+async function audioFromVideo(file){
+  if(!file||!file.type.startsWith('video'))return;
+  const sc=state.active,base=file.name.replace(/\.[^.]+$/,'');
+  let wav;try{wav=await toWav(file,()=>{})}catch(e){return} // no audio track, or the browser can't read it
+  if(!state.scenarios.some(c=>c.id===sc))return;
+  const old=audioMap.get(sc);
+  if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
+  const au=makeAudio(new File([wav],base+'.wav',{type:'audio/wav'}));audioMap.set(sc,au);
+  if(sc===state.active){setVol(au,state.amute?0:state.avol);au.el.addEventListener('loadedmetadata',()=>{seekAll(T);syncVideos()},{once:true});syncVideos();renderTracks();if(inspAudio)renderProps()}
+  toast((old?'Replaced the audio track with ':'Audio track: ')+base+'.wav (from the video)');
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;
@@ -1042,6 +1055,7 @@ function loadScreenMedia(s,file){
   if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
   s.src='media';dirty=true;renderProps();renderList();commit();
+  audioFromVideo(file);
 }
 const vpw=$('vpw');
 vpw.addEventListener('dragover',e=>{e.preventDefault();$('drop').style.display='grid'});
