@@ -233,7 +233,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
       <div id="tl-tracks"></div>
       <div id="tl-vh"></div>
     </div>
-    <input id="au-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" hidden aria-label="Add audio track">
+    <input id="au-file" type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.aif,.aiff,.aifc,.caf,.wma,.mov,.mp4,.m4v,.mkv,.webm" hidden aria-label="Add audio track">
   </div>
   <button id="b-play" aria-label="Play or pause">❚❚</button>
   <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span>
@@ -1069,18 +1069,53 @@ async function mp4AudioTracks(file){
     const stbl=find(tk,['mdia','minf','stbl']);if(!stbl)continue;
     const g=n=>kids(stbl.p+stbl.hd,stbl.p+stbl.sz).find(k=>k.t===n);
     const stsd=g('stsd'),stsc=g('stsc'),stsz=g('stsz'),stco=g('stco')||g('co64');if(!stsd||!stsc||!stsz||!stco)continue;
-    out.push({codec:T(mv,stsd.p+stsd.hd+12),tk,stsc,stsz,stco,co64:stco.t==='co64'});
+    out.push({codec:T(mv,stsd.p+stsd.hd+12),tk,stsc,stsz,stco,stsd,co64:stco.t==='co64'});
   }
   return {tracks:out,mv,mb,root,ftyp,kids,T};
 }
-async function audioOnlyFile(file,info,tr){
-  const {mv,mb,root,ftyp,kids}=info,u32=q=>mv.getUint32(q);
-  // chunk layout of this track
+function trackChunks(info,tr){
+  const mv=info.mv,u32=q=>mv.getUint32(q);
   const sc=tr.stsc.p+tr.stsc.hd,nsc=u32(sc+4),runs=[];for(let i=0;i<nsc;i++)runs.push([u32(sc+8+i*12),u32(sc+12+i*12)]);
   const sz=tr.stsz.p+tr.stsz.hd,fixed=u32(sz+4),ns=u32(sz+8),ssz=i=>fixed||u32(sz+12+i*4);
   const co=tr.stco.p+tr.stco.hd,nch=u32(co+4),off=i=>tr.co64?Number(mv.getBigUint64(co+8+i*8)):u32(co+8+i*4);
   const chunks=[];let s=0;
-  for(let c=0;c<nch;c++){let per=runs[0][1];for(const [first,n] of runs)if(c+1>=first)per=n;let len=0;for(let k=0;k<per&&s<ns;k++,s++)len+=ssz(s);chunks.push([off(c),len])}
+  for(let c=0;c<nch;c++){let per=runs[0][1];for(const [first,n] of runs)if(c+1>=first)per=n;const sizes=[];for(let k=0;k<per&&s<ns;k++,s++)sizes.push(ssz(s));chunks.push({o:off(c),sizes,len:sizes.reduce((a,b)=>a+b,0)})}
+  return chunks;
+}
+// decode AAC frames straight from the file with WebCodecs (no container support needed from the browser)
+// reads file pieces through 8 MB blocks; many small reads are slow while the 3D view is drawing
+function blockReader(file){let blk=null,bo=0,bend=0;
+  return async(o,len)=>{if(!blk||o<bo||o+len>bend){bo=o;bend=Math.min(file.size,Math.max(o+len,o+(8<<20)));blk=new Uint8Array(await file.slice(bo,bend).arrayBuffer())}return blk.subarray(o-bo,o-bo+len)}}
+async function aacToWav(file,info,tr){
+  if(!window.AudioDecoder)throw new Error('no WebCodecs');
+  const mb=info.mb,st=tr.stsd.p+tr.stsd.hd+8,elen=info.mv.getUint32(st),E=mb.subarray(st,st+elen);
+  let q=-1;for(let i=8;i<E.length-4;i++)if(E[i]===101&&E[i+1]===115&&E[i+2]===100&&E[i+3]===115){q=i+8;break} // 'esds'
+  if(q<0)throw new Error('no esds');
+  const len=()=>{let n=0,b;do{b=E[q++];n=(n<<7)|(b&127)}while(b&128);return n};
+  let asc=null;
+  while(q<E.length&&!asc){const tag=E[q++],l=len();if(tag===3){q+=3;const fl=E[q-1];if(fl&128)q+=2;if(fl&64)q+=E[q]+1;if(fl&32)q+=2}else if(tag===4){q+=13}else if(tag===5){asc=E.slice(q,q+l)}else q+=l}
+  if(!asc)throw new Error('no AudioSpecificConfig');
+  const aot=asc[0]>>3,FR=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350],fi=((asc[0]&7)<<1)|(asc[1]>>7),chc=(asc[1]>>3)&15;
+  const sr=FR[fi]||48000,ch=chc||2,codec='mp4a.40.'+aot,cfg={codec,sampleRate:sr,numberOfChannels:ch,description:asc};
+  const sup=await AudioDecoder.isConfigSupported(cfg).catch(()=>({supported:false}));if(!sup.supported)throw new Error(codec+' not supported');
+  const planes=[];let rate=sr,nch=ch,err=null;
+  const dec=new AudioDecoder({output:a=>{rate=a.sampleRate;nch=a.numberOfChannels;for(let c=0;c<nch;c++){const b=new Float32Array(a.numberOfFrames);a.copyTo(b,{planeIndex:c,format:'f32-planar'});(planes[c]=planes[c]||[]).push(b)}a.close()},error:e=>err=e});
+  dec.configure(cfg);
+  const rd=blockReader(file);let n=0;for(const c of trackChunks(info,tr)){const buf=await rd(c.o,c.len);let p=0;
+    for(const z of c.sizes){dec.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(n*1024/sr*1e6),data:buf.subarray(p,p+z)}));p+=z;n++}
+    if(dec.decodeQueueSize>200)await new Promise(r=>setTimeout(r,0));if(err)break}
+  await dec.flush();dec.close();if(err)throw err;
+  const total=(planes[0]||[]).reduce((a,b)=>a+b.length,0);if(!total)throw new Error('no audio decoded');
+  const data=total*nch*2,o=new Uint8Array(44+data),dv=new DataView(o.buffer),w=(p,t)=>[...t].forEach((c,i)=>o[p+i]=c.charCodeAt(0));
+  w(0,'RIFF');dv.setUint32(4,36+data,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,nch,true);
+  dv.setUint32(24,rate,true);dv.setUint32(28,rate*nch*2,true);dv.setUint16(32,nch*2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,data,true);
+  const flat=[...Array(nch)].map((_,c)=>{const f=new Float32Array(total);let p=0;for(const b of planes[c]||[]){f.set(b,p);p+=b.length}return f});
+  let p=44;for(let i=0;i<total;i++)for(let c=0;c<nch;c++){const v=Math.max(-1,Math.min(1,flat[c][i]));dv.setInt16(p,v<0?v*32768:v*32767,true);p+=2}
+  return o;
+}
+async function audioOnlyFile(file,info,tr){
+  const {mv,mb,root,ftyp,kids}=info,co=tr.stco.p+tr.stco.hd;
+  const chunks=trackChunks(info,tr).map(c=>[c.o,c.len]);
   // new file: [ftyp] moov(mvhd + this trak) mdat(chunks back to back); chunk offsets rewritten in place
   const mvhd=kids(root.p+root.hd,root.sz).find(k=>k.t==='mvhd');
   const ft=ftyp?new Uint8Array(await file.slice(ftyp.p,ftyp.p+ftyp.sz).arrayBuffer()):new Uint8Array(0);
@@ -1092,18 +1127,104 @@ async function audioOnlyFile(file,info,tr){
   return new Blob([ft,mh,mvhd?mb.slice(mvhd.p,mvhd.p+mvhd.sz):new Uint8Array(0),trak,md,...chunks.map(([o,l])=>file.slice(o,o+l))]);
 }
 // a video's own sound becomes a WAV audio row under that video on the timeline, kept in step with it
-async function audioFromVideo(file,entry){
-  if(!file||!entry||!(file.type.startsWith('video')||/\.(mov|mp4|m4v|webm|mkv)$/i.test(file.name)))return;
-  let wav=null,info=null,why='';
-  try{info=await mp4AudioTracks(file)}catch(e){}
-  if(info&&!info.tracks.length){toast(file.name+' has no audio');return}
+// WAV writer for planar float channels
+function wavFrom(planes,rate){
+  const nch=planes.length,total=planes[0]?.length||0,data=total*nch*2,o=new Uint8Array(44+data),dv=new DataView(o.buffer),w=(p,t)=>[...t].forEach((c,i)=>o[p+i]=c.charCodeAt(0));
+  w(0,'RIFF');dv.setUint32(4,36+data,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,nch,true);
+  dv.setUint32(24,rate,true);dv.setUint32(28,rate*nch*2,true);dv.setUint16(32,nch*2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,data,true);
+  let p=44;for(let i=0;i<total;i++)for(let c=0;c<nch;c++){const v=Math.max(-1,Math.min(1,planes[c][i]));dv.setInt16(p,v<0?v*32768:v*32767,true);p+=2}
+  return o;
+}
+// uncompressed audio inside a MOV (sowt, twos, in24, in32, fl32, fl64, raw, lpcm) copied straight to WAV
+async function pcmToWav(file,info,tr){
+  const mv=info.mv,st=tr.stsd.p+tr.stsd.hd+8,ver=mv.getUint16(st+16),t=tr.codec;
+  let ch=mv.getUint16(st+24),bits=mv.getUint16(st+26),rate=mv.getUint32(st+32)>>>16,flt=false,be=t!=='sowt',signed=t!=='raw ';
+  if(ver===2){rate=Math.round(mv.getFloat64(st+40));ch=mv.getUint32(st+48);bits=mv.getUint32(st+56);const fl=mv.getUint32(st+60);flt=!!(fl&1);be=!!(fl&2);signed=!!(fl&4)||flt}
+  if(t==='in24')bits=24;if(t==='in32')bits=32;if(t==='fl32'){bits=32;flt=true}if(t==='fl64'){bits=64;flt=true}if(t==='raw '){bits=8;signed=false}
+  // little-endian marker ('enda') inside the description
+  const E=info.mb.subarray(st,st+mv.getUint32(st));for(let i=8;i<E.length-10;i++)if(E[i]===101&&E[i+1]===110&&E[i+2]===100&&E[i+3]===97){if(E[i+4]|E[i+5])be=false;break}
+  const bps=bits/8,bpf=bps*ch;if(!ch||!bps||!rate)throw new Error('bad PCM description');
+  const fixed=mv.getUint32(tr.stsz.p+tr.stsz.hd+4),chunks=trackChunks(info,tr),parts=[];let frames=0;
+  for(const c of chunks){const len=fixed<=1?c.sizes.length*bpf:c.len;parts.push([c.o,len]);frames+=Math.floor(len/bpf)}
+  const planes=[...Array(ch)].map(()=>new Float32Array(frames));let f=0;
+  // read in big blocks (many small file reads are slow while the 3D view is drawing)
+  const rd=blockReader(file);
+  for(const [o,len] of parts){const u=await rd(o,len),dv=new DataView(u.buffer,u.byteOffset,len),n=Math.floor(len/bpf);
+    if((f&0x3ffff)<n)await new Promise(r=>setTimeout(r,0));
+    for(let i=0;i<n;i++,f++)for(let c=0;c<ch;c++){const q=i*bpf+c*bps;let v;
+      if(flt)v=bits===64?dv.getFloat64(q,!be):dv.getFloat32(q,!be);
+      else if(bits===8)v=signed?dv.getInt8(q)/128:(dv.getUint8(q)-128)/128;
+      else if(bits===16)v=dv.getInt16(q,!be)/32768;
+      else if(bits===24){const b0=dv.getUint8(q),b1=dv.getUint8(q+1),b2=dv.getUint8(q+2);let x=be?(b0<<16)|(b1<<8)|b2:(b2<<16)|(b1<<8)|b0;if(x&0x800000)x-=0x1000000;v=x/8388608}
+      else v=dv.getInt32(q,!be)/2147483648;
+      planes[c][f]=v}}
+  return wavFrom(planes,rate);
+}
+// last resort for anything the browser can play: play it silently and record the sound
+async function captureWav(file,onP){
+  const ac=getActx();if(!ac)throw new Error('no audio engine');
+  if(ac.state!=='running'){try{await ac.resume()}catch(e){}}
+  const v=document.createElement(file.type.startsWith('audio')?'audio':'video');v.src=URL.createObjectURL(file);v.preload='auto';v.playsInline=true;
+  try{
+    await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('cannot play'))});
+    const src=ac.createMediaElementSource(v),sp=ac.createScriptProcessor(4096,2,2),mute=ac.createGain(),bufs=[[],[]];mute.gain.value=0;
+    sp.onaudioprocess=e=>{if(v.paused||v.ended)return;for(let c=0;c<2;c++)bufs[c].push(new Float32Array(e.inputBuffer.getChannelData(c)));onP&&onP(v.duration?v.currentTime/v.duration:0)};
+    src.connect(sp);sp.connect(mute);mute.connect(ac.destination);
+    if(ac.state!=='running')throw new Error('tap anywhere first, then load the file again');
+    await v.play();
+    await new Promise(res=>{v.onended=res;setTimeout(()=>{if('webkitAudioDecodedByteCount' in v&&v.webkitAudioDecodedByteCount===0){v.pause();res()}},2500)});
+    sp.disconnect();src.disconnect();mute.disconnect();
+    const n=bufs[0].reduce((a,b)=>a+b.length,0);if(!n)throw new Error('no audio');
+    const planes=bufs.map(list=>{const f=new Float32Array(n);let p=0;for(const b of list){f.set(b,p);p+=b.length}return f});
+    if(!planes.some(pl=>pl.some(x=>Math.abs(x)>1e-4)))throw new Error('no audio');
+    return wavFrom(planes,ac.sampleRate);
+  }finally{v.pause();URL.revokeObjectURL(v.src)}
+}
+const PCM=['sowt','twos','in24','in32','fl32','fl64','raw ','lpcm'];
+// AIFF / AIFF-C (uncompressed) to WAV; browsers other than Safari can't decode these themselves
+async function aiffToWav(file){
+  const dv=new DataView(await file.arrayBuffer()),T=p=>String.fromCharCode(dv.getUint8(p),dv.getUint8(p+1),dv.getUint8(p+2),dv.getUint8(p+3));
+  if(T(0)!=='FORM'||!/^AIF[FC]$/.test(T(8)))throw new Error('not AIFF');
+  let p=12,ch=0,frames=0,bits=0,rate=0,comp='NONE',data=-1;
+  while(p+8<=dv.byteLength){const id=T(p),n=dv.getUint32(p+4);
+    if(id==='COMM'){ch=dv.getUint16(p+8);frames=dv.getUint32(p+10);bits=dv.getUint16(p+14);
+      const e=dv.getUint16(p+16)&0x7fff,hi=dv.getUint32(p+18);rate=Math.round(hi*Math.pow(2,e-16383-31));if(T(8)==='AIFC'&&n>=22)comp=T(p+26)}
+    if(id==='SSND')data=p+16+dv.getUint32(p+8);
+    p+=8+n+(n&1)}
+  if(data<0||!ch||!rate)throw new Error('bad AIFF');
+  const flt=/fl32|FL32/.test(comp),le=comp==='sowt',bps=Math.ceil(bits/8),planes=[...Array(ch)].map(()=>new Float32Array(frames));
+  for(let i=0;i<frames;i++)for(let c=0;c<ch;c++){const q=data+(i*ch+c)*bps;let v;
+    if(flt)v=dv.getFloat32(q,le);else if(bps===1)v=dv.getInt8(q)/128;else if(bps===2)v=dv.getInt16(q,le)/32768;
+    else if(bps===3){let x=le?(dv.getUint8(q+2)<<16)|(dv.getUint8(q+1)<<8)|dv.getUint8(q):(dv.getUint8(q)<<16)|(dv.getUint8(q+1)<<8)|dv.getUint8(q+2);if(x&0x800000)x-=0x1000000;v=x/8388608}
+    else v=dv.getInt32(q,le)/2147483648;planes[c][i]=v}
+  return wavFrom(planes,rate);
+}
+// any audio, or a video's sound, to WAV bytes. Returns {wav} or {none:true} (no audio) or throws with the reasons
+async function anyToWav(file,onP){
+  if(/\.wav$/i.test(file.name)||/audio\/(x-)?wav/.test(file.type))return {wav:new Uint8Array(await file.arrayBuffer())};
+  const errs=[];let info=null;
+  if(/\.(aif|aiff|aifc)$/i.test(file.name)||/aiff/.test(file.type)){try{return {wav:await aiffToWav(file)}}catch(e){errs.push('AIFF: '+e.message)}}
+  if(/\.(mov|mp4|m4v|m4a|3gp|qt)$/i.test(file.name)||/mp4|quicktime|3gpp/.test(file.type)){try{info=await mp4AudioTracks(file)}catch(e){}}
+  if(info&&!info.tracks.length)return {none:true};
   if(info){
-    // try the tracks browsers decode first (AAC), Spatial Audio last
-    const order=[...info.tracks].sort((a,b)=>(a.codec==='mp4a'?0:a.codec==='apac'?2:1)-(b.codec==='mp4a'?0:b.codec==='apac'?2:1));
-    for(const tr of order){try{const blob=await audioOnlyFile(file,info,tr);wav=await toWav(await blob.arrayBuffer(),()=>{});break}catch(e){why=tr.codec}}
+    const rank=t=>PCM.includes(t.codec)?0:t.codec==='mp4a'?1:t.codec==='apac'?3:2;
+    for(const tr of [...info.tracks].sort((a,b)=>rank(a)-rank(b))){
+      if(PCM.includes(tr.codec)){try{return {wav:await pcmToWav(file,info,tr)}}catch(e){errs.push(tr.codec+' PCM: '+(e?.message||e))}}
+      try{const blob=await audioOnlyFile(file,info,tr);return {wav:await toWav(await blob.arrayBuffer(),()=>{})}}catch(e){errs.push(tr.codec+' track: '+(e?.message||e?.name||'decode failed'))}
+      if(tr.codec==='mp4a'){try{return {wav:await aacToWav(file,info,tr)}}catch(e){errs.push('AAC frames: '+(e?.message||e?.name||'failed'))}}
+    }
   }
-  if(!wav){try{wav=await toWav(file,()=>{})}catch(e){}}
-  if(!wav){toast(info&&info.tracks.every(t=>t.codec==='apac')?file.name+': iPhone Spatial Audio can\'t be read in a browser. Record in Stereo, or export the video again.':'Couldn\'t read the audio in '+file.name+(why?' ('+why+')':''));return}
+  try{return {wav:await toWav(file,()=>{})}}catch(e){errs.push('browser decoder: '+(e?.message||e?.name||'failed'))}
+  try{return {wav:await captureWav(file,onP)}}catch(e){if(e?.message==='no audio'&&!(info&&info.tracks.length))return {none:true,unsure:!info};errs.push('playback capture: '+(e?.message||e))}
+  const err=new Error(errs.join('; '));err.apac=!!info&&info.tracks.every(t=>t.codec==='apac');err.dolby=!!info&&info.tracks.length>0&&info.tracks.every(t=>/^(ac-3|ec-3|ac-4|dtsc|dtsh|dtsl)$/.test(t.codec));throw err;
+}
+// a video's own sound becomes a WAV audio row under that video on the timeline, kept in step with it
+async function audioFromVideo(file,entry){
+  if(!file||!entry||!(file.type.startsWith('video')||/\.(mov|mp4|m4v|webm|mkv|avi|qt)$/i.test(file.name)))return;
+  let res;const prog=p=>{if(p>0)$('hud').textContent=`Converting the audio of ${file.name} to WAV… ${Math.round(p*100)}%`};
+  try{res=await anyToWav(file,prog)}catch(e){toast(e.dolby?file.name+': Dolby / DTS audio can\'t be read in a browser. Export the video again with AAC or PCM audio.':e.apac?file.name+': iPhone Spatial Audio can\'t be read in a browser. Record in Stereo, or export the video again.':'Couldn\'t read the audio in '+file.name+' — '+e.message);return}
+  if(res.none){toast(res.unsure?'No audio this browser can read in '+file.name+' (its sound format may not be supported, e.g. Dolby AC-3)':file.name+' has no audio');return}
+  const wav=res.wav;
   if(entry.au||![...screenMedia.values()].includes(entry))return;
   const au=makeAudio(new File([wav],file.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'}));
   entry.au=au;au.video=entry.el;au.el.loop=!!entry.el.loop;
@@ -1512,10 +1633,16 @@ function makeAudio(f){
   routeAudio(au);return au;
 }
 $('au-file').addEventListener('change',e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
-  const old=curAudio();if(old&&![...audioMap.entries()].some(([k,v])=>k!==state.active&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
-  const au=makeAudio(f);audioMap.set(state.active,au);
-  setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps();
+  const f0=e.target.files[0];e.target.value='';if(!f0)return;
+  const sc=state.active;toast('Converting '+f0.name+' to WAV…');
+  anyToWav(f0,p=>{if(p>0)$('hud').textContent=`Converting ${f0.name} to WAV… ${Math.round(p*100)}%`}).then(res=>{
+    if(res.none){toast(res.unsure?'No audio this browser can read in '+f0.name:f0.name+' has no audio');return}
+    const f=/\.wav$/i.test(f0.name)?f0:new File([res.wav],f0.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'});
+    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
+    const au=makeAudio(f);audioMap.set(sc,au);
+    if(sc===state.active){setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps()}
+    toast('Audio track: '+f.name);
+  }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
 });
 $('tl-tracks').addEventListener('click',e=>{
   const vm=e.target.closest('[data-vam]');if(vm){const {s,l}=vaFromTag(vm.dataset.vam);const o=l||s;if(o){o.vmute=!o.vmute;syncVideos();lastSig='';commit()}return}
