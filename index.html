@@ -117,6 +117,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
   #vp{position:absolute;inset:0}
   #vp canvas{display:block;width:100%;height:100%;touch-action:none}
   #hud{position:absolute;left:12px;top:10px;font-size:12px;color:var(--mu);pointer-events:none;text-shadow:0 1px 2px #000}
+  #snd{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
   #drop{position:absolute;inset:12px;border:2px dashed var(--acc);border-radius:12px;display:none;place-items:center;font:600 20px 'Space Grotesk',sans-serif;background:rgba(14,16,21,.7);pointer-events:none}
   #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu)}
   </style>
@@ -125,6 +126,7 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     <div id="vp"></div>
     <div id="hud"></div>
     <div id="drop">Drop to play on the screens</div>
+    <button id="snd" hidden>🔊 Click to turn on sound</button>
   </section>
 
   <aside id="right">
@@ -317,25 +319,29 @@ function syncVideos(){
   for(const au of new Set(audioMap.values())){
     const a=au.el;if(au===ca)a.loop=!onceMode();const on=playing&&(au===ca||au===pa)&&!(au===ca&&onceMode()&&T>=a.duration);
     if(au===ca&&!prev)setVol(au,state.amute?0:state.avol);
-    on?a.play().catch(()=>{}):a.pause();
+    on?a.play().then(soundOK,soundBlocked):a.pause();
   }
   // video audio rows follow their video: same position, same play / pause / loop / hold
   const vas=videoAudios(state.screens).concat(prev&&!prev.hold?videoAudios(prev.snap.screens,prev.active):[]),on=new Set();
   for(const x of vas){const a=x.au.el,v=x.video;on.add(a);a.loop=!!v.loop;setVol(x.au,x.muted?0:1);
     const go=playing&&live.has(v)&&!v.paused&&!v.ended;
-    if(go){if(Math.abs((a.currentTime||0)-(v.currentTime||0))>.25){try{a.currentTime=v.currentTime}catch(e){}}a.play().catch(()=>{})}else a.pause()}
+    if(go){if(Math.abs((a.currentTime||0)-(v.currentTime||0))>.25){try{a.currentTime=v.currentTime}catch(e){}}a.play().then(soundOK,soundBlocked)}else a.pause()}
   for(const m of screenMedia.values())if(m.au&&!on.has(m.au.el))m.au.el.pause();
-  if(actx&&actx.state!=='running'&&playing&&(audioMap.size||vas.length))actx.resume().catch(()=>{});
+  if(actx&&actx.state!=='running'&&playing&&audioMap.size)actx.resume().then(soundOK).catch(()=>{});
+  if(actx&&actx.state==='suspended'&&playing&&audioMap.size&&!curAudio()?.el.paused)$('snd').hidden=false;
 }
 /* audio goes through Web Audio gain so volume, mute and crossfades also work on iPad / iPhone,
    where the media element's own volume is ignored. iOS only starts sound from a tap, so the
    first tap anywhere unlocks the audio context and every loaded track. */
 let actx=null,lastAuSeek=0;
+// browsers may block sound until the page is clicked; say so instead of staying silent
+function soundBlocked(e){if(e&&e.name==='NotAllowedError')$('snd').hidden=false}
+function soundOK(){if(!$('snd').hidden&&(!actx||actx.state==='running'))$('snd').hidden=true}
 function getActx(){if(actx)return actx;try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)actx=new AC()}catch(e){}return actx}
 function routeAudio(au){const c=getActx();if(!c||au.gain)return;try{const src=c.createMediaElementSource(au.el),g=c.createGain();src.connect(g);g.connect(c.destination);au.gain=g}catch(e){}}
 function setVol(au,v){if(!au)return;v=Math.max(0,Math.min(1,v));if(au.gain){au.gain.gain.value=v;au.el.muted=false}else{au.el.volume=v;au.el.muted=v===0}}
 function unlockAudio(){
-  const c=getActx();if(c&&c.state!=='running')c.resume().catch(()=>{});
+  const c=getActx();if(c&&c.state!=='running')c.resume().then(()=>{if(!$('snd').hidden)syncVideos()}).catch(()=>{});
   for(const m of screenMedia.values())if(m.au&&!m.au.unlocked){m.au.unlocked=true;const el=m.au.el;if(el.paused){el.muted=true;el.play().then(()=>{el.pause();el.muted=false;syncVideos()}).catch(()=>{el.muted=false;m.au.unlocked=false})}}
   for(const au of new Set(audioMap.values())){
     if(au.unlocked)continue;au.unlocked=true;const el=au.el;
@@ -346,6 +352,7 @@ function unlockAudio(){
   }
 }
 for(const ev of ['touchend','click','keydown','pointerup'])addEventListener(ev,unlockAudio,{capture:true,passive:true});
+$('snd').onclick=()=>{unlockAudio();$('snd').hidden=true;if(!playing)$('b-play').click();else setTimeout(syncVideos,50)};
 function copyMedia(from,to){
   if(showMedia.has(from))showMedia.set(to,showMedia.get(from));
   if(audioMap.has(from))audioMap.set(to,audioMap.get(from));
@@ -1226,7 +1233,7 @@ async function audioFromVideo(file,entry){
   if(res.none){toast(res.unsure?'No audio this browser can read in '+file.name+' (its sound format may not be supported, e.g. Dolby AC-3)':file.name+' has no audio');return}
   const wav=res.wav;
   if(entry.au||![...screenMedia.values()].includes(entry))return;
-  const au=makeAudio(new File([wav],file.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'}));
+  const au=makeAudio(new File([wav],file.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'}),true);
   entry.au=au;au.video=entry.el;au.el.loop=!!entry.el.loop;
   au.el.addEventListener('loadedmetadata',()=>{try{au.el.currentTime=entry.el.currentTime||0}catch(e){}syncVideos();lastSig=''},{once:true});
   syncVideos();lastSig='';toast('Audio from '+file.name+' added under its video (WAV)');
@@ -1621,7 +1628,7 @@ function drawWave(au,cv){
   if(!au.peaks)return;g.fillStyle='#21c7a8';const n=au.peaks.length;
   for(let x=0;x<W;x++){const p=au.peaks[Math.floor(x/W*n)]||0,h=Math.max(1,p*H*.9);g.fillRect(x,(H-h)/2,1,h)}
 }
-function makeAudio(f){
+function makeAudio(f,direct){
   const el=new Audio();el.src=URL.createObjectURL(f);el.preload='auto';el.setAttribute('playsinline','');el.load();
   const au={el,name:f.name,file:f,peaks:null};
   el.onloadedmetadata=()=>{tickL=0;drawTl();if(curAudio()===au)seekAll(T)};
@@ -1630,7 +1637,7 @@ function makeAudio(f){
     for(let i=0;i<n;i++){let m=0;for(let j=i*step,e=Math.min(ch.length,j+step);j<e;j+=8){const v=Math.abs(ch[j]);if(v>m)m=v}pk[i]=m;if(m>mx)mx=m}
     if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;au.peaks=pk;if(curAudio()===au)drawWave(au);
   }).catch(()=>{});
-  routeAudio(au);return au;
+  if(!direct)routeAudio(au);return au;
 }
 $('au-file').addEventListener('change',e=>{
   const f0=e.target.files[0];e.target.value='';if(!f0)return;
