@@ -599,7 +599,7 @@ function syncScreens(){
     m.position.set(s.x,s.y,s.z);m.rotation.set(rad(s.rx),rad(s.ry),rad(s.rz));m.visible=s.vis;
     const u=m.material.uniforms;
     const a=atlas.get(s.id);u.rect.value.set(a.x/AW,a.y/AH,a.w/AW,a.h/AH);u.res.value.set(resW(s),resH(s));u.panels.value.set(s.pw,s.ph);
-    u.bright.value=s.bright/100;u.led.value=state.led?1:0;
+    u.bright.value=1;u.led.value=state.led?1:0;
   }
   const m=meshes.get(state.sel)||modelById(state.sel)?.pivot;
   if(m&&m.visible){if(tc.object!==m)tc.attach(m);box.setFromObject(m);box.visible=true}else{tc.detach();box.visible=false}
@@ -728,7 +728,6 @@ function renderProps(){
   <div style="display:flex;flex-direction:column;gap:6px"><button id="b-dlm"></button><button id="b-dlf"></button></div>
   ${s.src==='media'&&baseEntry(s)?.au?`<button id="b-dlva" style="width:100%;margin-top:6px">Download video audio as WAV${standalone?'':' (.zip)'}</button>`:''}
   <p id="p-dlmsg" class="note" style="margin-top:6px"></p>
-  <h3>Brightness</h3><label class="rng"><input id="p-bright" data-k="bright" type="range" min="0" max="150" aria-label="Brightness"></label>
   <dl id="calc" class="calc"></dl>
   <div class="row"><button id="b-dup">Duplicate</button><button id="b-del" class="danger">Delete</button></div>`;
   for(const el of R.querySelectorAll('[data-k]')){const k=el.dataset.k;if(el.type==='checkbox')el.checked=s[k];else el.value=s[k]}
