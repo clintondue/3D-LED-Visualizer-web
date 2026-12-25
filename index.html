@@ -8,15 +8,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#0e1015;--pn:#151820;--pn2:#1b1f29;--ln:#262b37;--ink:#e8ebf2;--mu:#8a93a6;--acc:#4f7bff;--pink:#ff5c8a;--bad:#ff4d4d}
-*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#0e1015;--pn:#151820;--pn2:#1b1f29;--ln:#262b37;--ink:#e8ebf2;--mu:#8a93a6;--acc:#4f7bff;--btn:#3d69ee;--pink:#ff5c8a;--bad:#ff4d4d}
+*{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:#3a4254 transparent}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 button,select,input{font:inherit;color:var(--ink)}
 button,select{background:var(--pn2);border:1px solid var(--ln);border-radius:6px;min-height:34px;padding:0 12px;cursor:pointer}
 button:hover,select:hover{border-color:#3a4254}
-button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.on{background:var(--btn);border-color:var(--btn);color:#fff}
 button.danger{color:var(--pink)}
 input[type=number],input[type=text]{background:#0f1218;border:1px solid var(--ln);border-radius:6px;min-height:34px;padding:0 8px;width:100%}
 :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
@@ -44,7 +44,7 @@ header h1{font:600 18px/1 'Space Grotesk',sans-serif;margin:0 12px 0 0;letter-sp
 header h1 b{color:var(--acc)}
 .seg{display:flex;border:1px solid var(--ln);border-radius:7px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent}
-.seg button.on{background:var(--acc)}
+.seg button.on{background:var(--btn)}
 .sp{flex:1}
 </style>
 <header>
@@ -66,6 +66,8 @@ aside{background:var(--pn);overflow:auto;padding:12px}
 #left{border-right:1px solid var(--ln)}
 #right{border-left:1px solid var(--ln)}
 aside h2{font:600 13px/1 'Space Grotesk',sans-serif;color:var(--mu);margin:4px 0 10px}
+details.help{margin-bottom:10px}.help summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none}.help summary::-webkit-details-marker{display:none}.help h2{margin:0}
+.help summary span{width:24px;height:24px;border:1px solid var(--ln);border-radius:50%;display:grid;place-items:center;font-size:13px;color:var(--mu)}.help[open] summary span{background:var(--btn);border-color:var(--btn);color:#fff}
 aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .slist{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .slist button{display:flex;align-items:center;gap:8px;text-align:left;background:transparent;border-color:transparent;padding:6px 8px;min-height:40px}
@@ -80,9 +82,9 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 aside label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px;min-height:32px}
-label.chk input{width:16px;height:16px;accent-color:var(--acc)}
+label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
 .rng input{accent-color:var(--acc);width:100%}
-.ph{display:flex;gap:8px;align-items:center}
+.ph{display:flex;gap:8px;align-items:center}.ph .chk{flex:none}
 .ph input[type=text]{font-weight:600}
 .calc{margin-top:14px;background:#0f1218;border:1px solid var(--ln);border-radius:8px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
 .calc dt{color:var(--mu)}.calc dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
@@ -116,17 +118,20 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
   #vpw{position:relative;min-height:0;background:#0b0d12}
   #vp{position:absolute;inset:0}
   #vp canvas{display:block;width:100%;height:100%;touch-action:none}
-  #hud{position:absolute;left:12px;top:10px;font-size:12px;color:var(--mu);pointer-events:none;text-shadow:0 1px 2px #000}
-  #snd{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #msgs{position:absolute;left:12px;right:12px;top:10px;z-index:62;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+  #msgs>*{max-width:min(620px,100%)}
+  #hud:not(:empty),#errs>div{background:var(--pn2);border:1px solid #3a4254;border-radius:8px;padding:8px 14px;font-size:14px;overflow-wrap:anywhere;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #errs{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto;pointer-events:auto}
+  #errs>div{display:flex;align-items:center;gap:10px;background:#3a1a20;border-color:var(--bad)}#errs span{flex:1}#errs button{flex:none;min-width:28px;min-height:28px;padding:0;background:none;border:0}
+  #snd{pointer-events:auto;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
   #drop{position:absolute;inset:12px;border:2px dashed var(--acc);border-radius:12px;display:none;place-items:center;font:600 20px 'Space Grotesk',sans-serif;background:rgba(14,16,21,.7);pointer-events:none}
   #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu)}
   </style>
   <section id="vpw">
     <div id="loading">Loading the 3D engine…</div>
     <div id="vp"></div>
-    <div id="hud"></div>
+    <div id="msgs"><button id="snd" hidden>🔊 Click to turn on sound</button><div id="errs" role="alert"></div><div id="hud" role="status"></div></div>
     <div id="drop">Drop to play on the screens</div>
-    <button id="snd" hidden>🔊 Click to turn on sound</button>
   </section>
 
   <aside id="right">
@@ -137,8 +142,8 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     #scn .srow{display:flex;gap:6px;align-items:center}
     #scn .srow>button:first-child,#scn .rn{flex:1}
     #scn .rn{min-height:40px;font-weight:500}
-    #scn button.go{flex:none;justify-content:center;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:0 16px;min-height:40px}
-    #scn button.go:hover{filter:brightness(1.15)}
+    #scn button.go{flex:none;justify-content:center;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px}
+    #scn button.go:hover{filter:brightness(.9)}
     #scn .srow.fired>button:first-child{animation:fire .6s ease-out}
     @keyframes fire{from{background:var(--acc)}}
     .scrow{display:flex;gap:6px;margin-top:8px}.scrow button{flex:1}
@@ -146,15 +151,14 @@ label.chk input{width:16px;height:16px;accent-color:var(--acc)}
     #sc-del.arm{background:var(--pink);border-color:var(--pink);color:#fff}
     #right hr{border:0;border-top:1px solid var(--ln);margin:16px -12px}
     </style>
-    <h2>Scenarios</h2>
+    <details class="help"><summary><h2>Scenarios</h2><span role="img" aria-label="Help">?</span></summary><p class="note">Screens and their sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p></details>
     <div id="scn" class="slist"></div>
     <div id="sc-end" class="g2">
-      <label>At the end of <b id="se-name" style="color:var(--ink);font-weight:600"></b><select id="se-mode" aria-label="What happens at the end"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
+      <label><span>At the end of <b id="se-name" style="color:var(--ink);font-weight:600"></b></span><select id="se-mode" aria-label="What happens at the end"><option value="loop">Loop</option><option value="once">Play once</option></select></label>
       <label id="se-tl">Then<select id="se-next" aria-label="After playing once"></select></label>
     </div>
     <div class="scrow"><button id="sc-add">Add</button><button id="sc-del" class="danger">Delete</button></div>
-    <label class="rng" style="margin-top:12px">Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
-    <p class="note">Screens and their sizes are shared by all scenarios; each scenario keeps its own positions, content and loaded media. Click a name to edit it, double-click to rename it, or Go to play it from the start. Number keys 1–9 press Go. At the end, a scenario can loop, or play once and then stop or jump to another one.</p>
+    <label class="rng" style="margin-top:12px"><span>Crossfade on Go <b id="sc-fv" style="color:var(--ink);font-weight:600"></b></span><input id="sc-fade" type="range" min="0" max="5" step="0.1" aria-label="Crossfade time in seconds"></label>
     <hr>
     <h2>Inspector</h2>
     <div id="props"></div>
@@ -166,7 +170,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 #b-play{width:44px;padding:0;font-size:16px}
 #tl{flex-basis:100%}
 #tl-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;max-height:190px;overflow:auto;padding-right:2px}
+#tlg{position:relative;display:grid;grid-template-columns:178px minmax(0,1fr);gap:3px 8px;max-height:190px;overflow:hidden auto;padding-right:2px}
 #tlg.closed #tl-tracks{display:none}
 #tl-tracks{display:contents}
 .tll{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);overflow:hidden;white-space:nowrap;min-height:26px}
@@ -202,14 +206,15 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .lyr select{width:100%}
 .tll.lyl{padding-left:14px;color:var(--mu)}
 .tll.val{padding-left:14px;color:#9ff0de}.tll.val span{font-size:11px}
-.va-m{margin-left:auto;min-height:20px!important;height:20px;padding:0 6px!important;font-size:10px!important;flex:none}
+.va-m{margin-left:auto;min-height:24px!important;height:24px;padding:0 6px!important;font-size:10px!important;flex:none}
 .va-lane{height:22px}.va-lane .clip{line-height:18px}.tll.lyl span{font-size:11px}
-.ly-plus{margin-left:auto;min-height:20px!important;height:20px;width:22px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
+.ly-plus{margin-left:auto;min-height:24px!important;height:24px;width:24px;padding:0!important;font-size:13px!important;line-height:1;flex:none}
 .cvr{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:end;margin-bottom:6px}
 .cvr>span{color:var(--mu);font-size:12px;padding-bottom:9px}
 .cvr>button{min-height:34px;padding:0}
 .cvr>button:disabled{opacity:.35}
-#tc{font:500 14px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--mu);width:74px}
+#tc{font:600 28px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);min-width:142px;white-space:nowrap}
+#tp{display:flex;align-items:center;gap:10px}
 .file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 footer label{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
@@ -223,6 +228,11 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   main{grid-template-columns:minmax(0,1fr);flex:none}
   #vpw{height:62vh;order:-1}
   #left,#right{border:0;border-top:1px solid var(--ln)}
+  /* play and the countdown stay at the bottom of the screen, also with the bottom panel hidden */
+  body{padding-bottom:64px}
+  #tp{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 14px;background:var(--pn);border-top:1px solid var(--ln)}
+  body.no-b footer{display:block;padding:0;border:0}body.no-b footer>:not(#tp){display:none}
+  #msgs{position:fixed}
 }
 </style>
 <footer>
@@ -237,8 +247,8 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
     </div>
     <input id="au-file" type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.aif,.aiff,.aifc,.caf,.wma,.mov,.mp4,.m4v,.mkv,.webm" hidden aria-label="Add audio track">
   </div>
-  <button id="b-play" aria-label="Play or pause">❚❚</button>
-  <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span>
+  <div id="tp"><button id="b-play" aria-label="Play or pause">❚❚</button>
+  <span id="tc" title="Time left until the end of this scenario (out point)">-00:00.0</span></div>
   <span class="sp"></span>
   <div id="stats"></div>
   <div id="credit"><b>StageWall Previz</b> by Clinton Due</div>
@@ -1601,7 +1611,12 @@ addEventListener('keydown',e=>{
 });
 
 const io=$('io');
-function toast(t){const h=$('hud');h.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>h.textContent='',3500)}
+// something that went wrong stays until it is closed; anything else goes by itself
+// shortcut: told apart by its words, pass bad=1 where the text comes from elsewhere
+const BAD=/^⚠|(?:ca|could|did|is|does)n't|(?:could|did|is) not |\bno (?:audio|scenario|Display|slides)\b|too (?:large|big)|not changed|missing|disconnected|stopped|look different/;
+function toastBad(t){const E=$('errs');if([...E.children].some(d=>d.firstChild.textContent===t))return;
+  const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');s.textContent=t;b.textContent='✕';b.setAttribute('aria-label','Close message');b.onclick=()=>d.remove();d.append(s,b);E.prepend(d)}
+function toast(t,bad=BAD.test(t)){if(bad){$('hud').textContent='';toastBad(t);return}const h=$('hud');h.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>h.textContent='',3500)}
 function showFileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `StageWall-show_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`}
 let lastName='';
 const cleanName=n=>(n||'').replace(/\.(json|zip)$/i,'').replace(/[\\/:*?"<>|#&'`]+/g,'').replace(/\s+/g,' ').trim();
