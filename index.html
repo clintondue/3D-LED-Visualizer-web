@@ -309,8 +309,6 @@ let state=null, dirty=true, playing=true, T=0, media=null;
 const screenMedia=new Map(),showMedia=new Map(),audioMap=new Map();
 const curAudio=()=>audioMap.get(state.active)||null;
 const mk2=id=>state.active+':'+id;
-function stopVA(m){if(m?.au&&![...screenMedia.values()].some(x=>x!==m&&x.au===m.au)){m.au.el.pause();try{URL.revokeObjectURL(m.au.el.src)}catch(e){}}}
-function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...showMedia.values()].some(m=>m===el)}
 function syncVideos(){
   const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null),...state.screens.flatMap(s=>layerEls(s))]);
   if(prev&&!prev.hold){if(prev.snap.content==='media')live.add(prev.media);prev.snap.screens.forEach(s=>{if(s.src==='media')live.add(screenMedia.get(prev.active+':'+s.id)?.el);layerEls(s,prev.active).forEach(e=>live.add(e))})}
@@ -358,7 +356,6 @@ function copyMedia(from,to){
   if(audioMap.has(from))audioMap.set(to,audioMap.get(from));
   for(const [k,v] of [...screenMedia])if(k.startsWith(from+':'))screenMedia.set(to+k.slice(from.length),v);
 }
-function dropMedia(c){audioMap.delete(c);showMedia.delete(c);for(const k of [...screenMedia.keys()])if(k.startsWith(c+':'))screenMedia.delete(k)}
 const cur=()=>state.screens.find(s=>s.id===state.sel);
 const byId=id=>state.screens.find(s=>s.id===id);
 
@@ -942,7 +939,7 @@ $('sc-del').onclick=()=>{
   const b=$('sc-del');if(state.scenarios.length<2)return;
   if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Confirm delete';clearTimeout(delTimer);delTimer=setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
   clearTimeout(delTimer);b.classList.remove('arm');b.textContent='Delete';
-  const i=state.scenarios.indexOf(act());dropMedia(state.active);state.scenarios.splice(i,1);
+  const i=state.scenarios.indexOf(act());{const id=state.active;mediaDrop(k=>scnOfKey(k)===id)}state.scenarios.splice(i,1);
   applySnap(state.scenarios[Math.min(i,state.scenarios.length-1)]);
 };
 function renderAll(){queueMicrotask(()=>{tickL=0;renderTracks()});renderScn();syncScreens();renderList();renderModels();renderProps();renderGlobals();renderStats();dirty=true}
@@ -991,13 +988,13 @@ function addToAll(s){
   }
 }
 function removeFromAll(id){
-  for(const k of [...screenMedia.keys()])if(k.includes(':'+id+'#')){stopVA(screenMedia.get(k));screenMedia.delete(k)}
-  for(const c of state.scenarios){stopVA(screenMedia.get(c.id+':'+id));screenMedia.delete(c.id+':'+id);if(c.id===state.active||!c.snap)continue;
+  mediaDrop(k=>k.includes(':')&&(q=>q===id||q.startsWith(id+'#'))(k.slice(k.indexOf(':')+1)));
+  for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
     c.snap.screens=c.snap.screens.filter(x=>x.id!==id);if(c.snap.sel===id)c.snap.sel=c.snap.screens[0]?.id||null;
   }
 }
 function dup(){const s=cur();if(!s)return;const c=mk(Object.assign({},s,{id:undefined}));c.id='s'+(uid++);c.name=s.name+' copy';if(Array.isArray(s.curves))c.curves=s.curves.map(o=>({...o}));if(screenMedia.has(mk2(s.id)))screenMedia.set(mk2(c.id),screenMedia.get(mk2(s.id)));if(Array.isArray(s.layers)){c.layers=s.layers.map(l=>({...l}));for(const l of s.layers){const m=screenMedia.get(lkey(s,l));if(m)screenMedia.set(lkey(c,l),m)}}c.x+=1;state.screens.push(c);addToAll(c);state.sel=c.id;renderAll();commit()}
-function del(){const s=cur();if(!s)return;screenMedia.delete(mk2(s.id));removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);state.sel=state.screens[0]?.id||null;renderAll();commit()}
+function del(){const s=cur();if(!s)return;removeFromAll(s.id);state.screens=state.screens.filter(o=>o!==s);state.sel=state.screens[0]?.id||null;renderAll();commit()}
 
 $('v-led').onchange=e=>{state.led=e.target.checked;syncScreens();commit()};
 $('v-ppl').onchange=e=>{state.people=e.target.checked;$('v-aud').disabled=!state.people;renderSeats();syncScreens();commit()};
@@ -1021,13 +1018,6 @@ function mediaEl(file){
   const url=URL.createObjectURL(file);
   if(file.type.startsWith('video')){const v=document.createElement('video');v.src=url;v.muted=true;v.loop=true;v.playsInline=true;if(playing)v.play().catch(()=>{});v.onloadeddata=()=>dirty=true;v._file=file;return v}
   const i=new Image();i.onload=()=>dirty=true;i.src=url;i._file=file;return i;
-}
-function loadMedia(file){
-  if(!file)return;
-  const old=media;showMedia.delete(state.active);
-  if(old&&!inUse(old)){old.pause?.();URL.revokeObjectURL(old.src)}
-  media=mediaEl(file);showMedia.set(state.active,media);
-  state.content='media';renderGlobals();renderProps();dirty=true;
 }
 /* names that only StageWall Production has */
 const LV=null,NETP=false;
@@ -1224,7 +1214,7 @@ function addLayer(s){
   s.layers.push({id:'L'+n,src:'media',fit:'contain'});
   dirty=true;renderProps();renderTracks();commit();
 }
-function dropLayerMedia(s,l){const k=lkey(s,l),old=screenMedia.get(k);screenMedia.delete(k);stopVA(old);if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}}
+function dropLayerMedia(s,l){const key=lkey(s,l);mediaDrop(k=>k===key)}
 function loadLayerMedia(s,l,file){
   if(!file||!s||!l)return;dropLayerMedia(s,l);
   screenMedia.set(lkey(s,l),{el:mediaEl(file),name:file.name});l.src='media';syncVideos();dirty=true;renderProps();renderTracks();commit();
@@ -1423,8 +1413,7 @@ function videoAudios(scn,pre){
 }
 function loadScreenMedia(s,file){
   if(!file||!s)return;
-  const key=mk2(s.id),old=screenMedia.get(key);screenMedia.delete(key);stopVA(old);
-  if(old&&!inUse(old.el)){old.el.pause?.();URL.revokeObjectURL(old.el.src)}
+  const key=mk2(s.id);mediaDrop(k=>k===key);
   screenMedia.set(key,{el:mediaEl(file),name:file.name});
   s.src='media';dirty=true;renderProps();renderList();commit();
   audioFromVideo(file,screenMedia.get(key));
@@ -1570,9 +1559,24 @@ function dlFrame(){
 }
 
 /* history & persistence */
+// Undo steps: the show as text (j) and the media that was in it (m), so Undo and Redo also bring back what was deleted or replaced
 let hist=[],hi=-1;
+const MEDIA=[showMedia,audioMap,screenMedia],scnOfKey=k=>k.split(/[:~]/)[0];
+const mediaNow=()=>MEDIA.map(M=>new Map(M));
+const mediaEls=([S,A,E])=>new Set([...S.values(),...[...A.values()].map(a=>a.el),...[...E.values()].flatMap(m=>[m.el,m.au&&m.au.el])].filter(Boolean));
+const mediaSame=(a,b)=>a.every((M,i)=>M.size===b[i].size&&[...M].every(([k,v])=>b[i].get(k)===v));
+// no longer in the show: it stops, and is forgotten unless an Undo step still has it
+function letGo(el){if(!el)return;el.pause?.();if(hist.some(h=>mediaEls(h.m).has(el)))return;if(el.src?.startsWith('blob:'))URL.revokeObjectURL(el.src)}
+function mediaDrop(of){ // of: which places in the media maps
+  const G=[];for(const M of MEDIA)for(const [k,v] of [...M])if(of(k)){M.delete(k);G.push(v.el||v,v.au&&v.au.el)}
+  const U=mediaEls(MEDIA);for(const el of G)if(!U.has(el))letGo(el)}
+function histForget(L){const U=mediaEls(MEDIA);for(const el of new Set(L.flatMap(h=>[...mediaEls(h.m)])))if(!U.has(el))letGo(el)}
+function histTo(i){
+  hist[hi].m=mediaNow();hi=i;const h=hist[i],was=mediaEls(MEDIA);MEDIA.forEach((M,k)=>{M.clear();for(const [a,v] of h.m[k])M.set(a,v)});
+  const U=mediaEls(MEDIA);for(const el of was)if(!U.has(el))el.pause?.();
+  load(JSON.parse(h.j));save()}
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
-function commit(){const j=JSON.stringify(state);if(hist[hi]===j)return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>120)hist.shift();hi=hist.length-1;save()}
+function commit(){const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];if(h&&h.j===j&&mediaSame(h.m,m))return;const gone=hist.splice(hi+1);hist.push({j,m});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save()}
 function load(st){
   const base=sample();
   st=Object.assign(base,st||{});
@@ -1581,8 +1585,8 @@ function load(st){
   uid=max+1;
   state=st;ensureScn();fixUid();media=showMedia.get(state.active)||null;syncVideos();atlasKey='';renderAll();
 }
-function undo(){if(hi>0){hi--;load(JSON.parse(hist[hi]));save()}}
-function redo(){if(hi<hist.length-1){hi++;load(JSON.parse(hist[hi]));save()}}
+function undo(){if(hi>0)histTo(hi-1)}
+function redo(){if(hi<hist.length-1)histTo(hi+1)}
 $('b-undo').onclick=undo;$('b-redo').onclick=redo;
 
 addEventListener('keydown',e=>{
@@ -1651,6 +1655,7 @@ async function saveShow(name){
 }
 $('b-save').onclick=askSave;
 function clearAllMedia(){
+  const old=hist;hist=[];hi=-1;histForget(old);
   const els=new Set([...showMedia.values(),...[...screenMedia.values()].map(m=>m.el),...[...screenMedia.values()].map(m=>m.au?.el),...[...audioMap.values()].map(a=>a.el)]);
   els.forEach(el=>{if(!el)return;el.pause?.();try{URL.revokeObjectURL(el.src)}catch(e){}});
   showMedia.clear();screenMedia.clear();audioMap.clear();media=null;
@@ -1789,7 +1794,7 @@ function renderTracks(){
   if(au)drawWave(au);
   drawVaWaves();
   $('au-add')&&($('au-add').onclick=()=>$('au-file').click());
-  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a)){a.el.pause();URL.revokeObjectURL(a.el.src)}}tickL=0;renderTracks();drawTl()});
+  $('au-x')&&($('au-x').onclick=()=>{const a=curAudio();if(a){audioMap.delete(state.active);if(![...audioMap.values()].includes(a))letGo(a.el);commit()}tickL=0;renderTracks();drawTl()});
   $('au-m')&&($('au-m').onclick=()=>{state.amute=!state.amute;syncVideos();renderTracks();commit()});
   $('au-v')&&($('au-v').oninput=e=>{state.avol=+e.target.value;state.amute=false;setVol(curAudio(),state.avol)});
   $('au-v')&&($('au-v').onchange=()=>commit());
@@ -1820,8 +1825,8 @@ $('au-file').addEventListener('change',e=>{
   anyToWav(f0,p=>{if(p>0)$('hud').textContent=`Converting ${f0.name} to WAV… ${Math.round(p*100)}%`}).then(res=>{
     if(res.none){toast(res.unsure?'No audio this browser can read in '+f0.name:f0.name+' has no audio');return}
     const f=/\.wav$/i.test(f0.name)?f0:new File([res.wav],f0.name.replace(/\.[^.]+$/,'')+'.wav',{type:'audio/wav'});
-    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old)){old.el.pause();URL.revokeObjectURL(old.el.src)}
-    const au=makeAudio(f);audioMap.set(sc,au);
+    const old=audioMap.get(sc);if(old&&![...audioMap.entries()].some(([k,v])=>k!==sc&&v===old))letGo(old.el);
+    const au=makeAudio(f);audioMap.set(sc,au);commit();
     if(sc===state.active){setVol(au,state.amute?0:state.avol);syncVideos();renderTracks();if(inspAudio)renderProps()}
     toast('Audio track: '+f.name);
   }).catch(err=>toast(err.dolby?f0.name+': Dolby / DTS audio can\'t be read in a browser. Export it again as AAC, MP3 or WAV.':'Couldn\'t read the audio in '+f0.name+' — '+err.message));
