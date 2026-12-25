@@ -314,7 +314,7 @@ function inUse(el){return [...screenMedia.values()].some(m=>m.el===el)||[...show
 function syncVideos(){
   const live=new Set([state.content==='media'?media:null,...state.screens.map(s=>s.src==='media'?screenMedia.get(mk2(s.id))?.el:null),...state.screens.flatMap(s=>layerEls(s))]);
   if(prev&&!prev.hold){if(prev.snap.content==='media')live.add(prev.media);prev.snap.screens.forEach(s=>{if(s.src==='media')live.add(screenMedia.get(prev.active+':'+s.id)?.el);layerEls(s,prev.active).forEach(e=>live.add(e))})}
-  for(const v of [...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])if(v&&v.tagName==='VIDEO'){const once=onceMode()&&live.has(v)&&!(prev&&prev.media===v);if(live.has(v))v.loop=!once;(playing&&live.has(v)&&!(once&&isFinite(v.duration)&&T>=v.duration-.05))?v.play().catch(()=>{}):v.pause()}
+  for(const v of [...showMedia.values(),...[...screenMedia.values()].map(m=>m.el)])if(v&&v.tagName==='VIDEO'){const once=onceMode()&&live.has(v)&&!(prev&&prev.media===v);if(live.has(v))v.loop=!once;(playing&&live.has(v)&&!vOut(v,T)&&!(once&&isFinite(v.duration)&&T-(v._t0||0)>=v.duration-.05))?v.play().catch(()=>{}):v.pause()}
   const ca=curAudio(),pa=prev&&audioMap.get(prev.active);
   for(const au of new Set(audioMap.values())){
     const a=au.el;if(au===ca)a.loop=!onceMode();const on=playing&&(au===ca||au===pa)&&!(au===ca&&onceMode()&&T>=a.duration);
@@ -665,21 +665,10 @@ function drawInto(){
     else (FX[s.src]||FX.black)(x,y,w,h,T,s.text);
     cx.restore();
   });
-  L.forEach((s,i)=>{
-    if(!s.layers||!s.layers.length)return;const {x,y,w,h}=atlas.get(s.id);
-    for(const l of s.layers){
-      if(l.hide)continue;
-      cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();
-      if(l.src==='media'){const el=screenMedia.get(lkey(s,l))?.el;if(el)FX.media(x,y,w,h,T,el,l.fit||'contain')}
-      else if(l.src==='test')testCard(s,i);
-      else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
-      else (FX[l.src]||FX.black)(x,y,w,h,T,l.text);
-      cx.restore();
-    }
-  });
+  L.forEach(s=>{if(s.layers&&s.layers.length)lyDrawAll(s,atlas.get(s.id))});
 }
 const ANIM=['sweep','rings','crawl'];
-const animated=()=>ANIM.includes(state.content)||(state.content==='media'&&media&&media.tagName==='VIDEO')||state.screens.some(s=>ANIM.includes(s.src)||(s.src==='media'&&screenMedia.get(mk2(s.id))?.el.tagName==='VIDEO')||(s.layers||[]).some(l=>!l.hide&&ANIM.includes(l.src))||layerEls(s).some(e=>e.tagName==='VIDEO'));
+const animated=()=>ANIM.includes(state.content)||(state.content==='media'&&media&&media.tagName==='VIDEO')||state.screens.some(s=>ANIM.includes(s.src)||(s.src==='media'&&screenMedia.get(mk2(s.id))?.el.tagName==='VIDEO')||(s.layers||[]).some(l=>!l.hide&&ANIM.includes(l.src))||layerEls(s).some(e=>e.tagName==='VIDEO')||(s.layers||[]).some(l=>!l.hide&&lyMoves(l)));
 
 /* ---------- feed checks & stats ---------- */
 const fmt=n=>n.toLocaleString('en-US');
@@ -716,12 +705,13 @@ function renderProps(){
   <p id="p-mname" class="note" style="margin-top:6px"></p>
   <h3>Layers <span class="hint" style="font-weight:400">· drawn on top of the content above</span></h3>
   <div id="lyrs">${(s.layers||[]).map((l,i)=>{const m=screenMedia.get(lkey(s,l));return `<div class="lyr" data-li="${i}">
-    <div class="lyh"><b>Layer ${i+2}</b><span class="sp"></span><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button><button data-lx aria-label="Remove layer ${i+2}">✕</button></div>
+    <div class="lyh"><input type="text" class="lyn" data-lf="name" value="${esc(l.name||'')}" placeholder="Layer ${i+2}" maxlength="60" aria-label="Name of layer ${i+2}" title="Name of this layer" style="flex:1;min-width:0;min-height:30px;font-weight:600;font-size:13px"><label class="chk" title="Show this layer"><input type="checkbox" data-lf="show" ${l.hide?'':'checked'}>On</label><button data-lm="-1" aria-label="Move layer down" ${i===0?'disabled':''}>↓</button><button data-lm="1" aria-label="Move layer up" ${i===s.layers.length-1?'disabled':''}>↑</button><button data-lx aria-label="Remove layer ${i+2}">✕</button></div>
     <select data-lf="src" aria-label="Layer ${i+2} content">${LSRC.map(([v,t])=>`<option value="${v}" ${l.src===v?'selected':''}>${t}</option>`).join('')}</select>
     ${l.src==='crawl'?`<label style="margin-top:6px">Crawl text<input type="text" data-lf="text" value="${esc(l.text??'Live tonight')}" placeholder="Type the text to scroll" aria-label="Layer ${i+2} crawl text"></label>`:''}
     ${l.src==='media'?`<span class="file" style="display:flex;margin-top:6px"><button tabindex="-1" style="width:100%">${m?'Replace media':'Load media'}</button><input type="file" accept="image/*,video/*" data-lfile aria-label="Load media for layer ${i+2}"></span>
     <label style="margin-top:6px">Fit<select data-lf="fit"><option value="contain" ${l.fit!=='cover'&&l.fit!=='stretch'?'selected':''}>Fit (letterbox)</option><option value="cover" ${l.fit==='cover'?'selected':''}>Fill (crop)</option><option value="stretch" ${l.fit==='stretch'?'selected':''}>Stretch</option></select></label>
     <p class="note" style="margin-top:4px">${m?'Loaded: '+esc(m.name):'No media loaded. Transparent PNGs and letterboxed media let the layers below show through.'}</p>`:''}
+    ${lyLookHtml(l,i)}${lyBoxHtml(s,l,i)}${lyMoreHtml(s,l)}
   </div>`}).join('')}</div>
   <button id="ly-add" style="width:100%">+ Add layer</button>
   <h3>Download</h3>
@@ -819,21 +809,21 @@ function wireLayers(s){
   $('ly-add').onclick=()=>addLayer(s);
   const box=$('lyrs');if(!box)return;
   const L=e=>{const d=e.target.closest('[data-li]');return d?s.layers[+d.dataset.li]:null};
-  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;
+  box.onchange=e=>{const l=L(e);if(!l)return;const t=e.target;if(t.dataset.lz){const again=lyZ(s,l,t);commit();if(again){renderProps();renderTracks()}return}if(t.dataset.lk){lyLookIn(l,t);commit();return}if(t.dataset.lb){lyBoxIn(s,l,t);commit();return}if(t.dataset.lf==='name'){t.value=t.value.trim();if(t.value)l.name=t.value;else delete l.name;commit();renderTracks();return}
     if(t.matches('[data-lfile]')){loadLayerMedia(s,l,t.files[0]);t.value='';return}
     const f=t.dataset.lf;if(!f)return;
     if(f==='text'){l.text=t.value;dirty=true;commit();renderTracks();return}
     if(f==='show')l.hide=!t.checked;else l[f]=t.value;
     if(f==='src'&&t.value!=='media')dropLayerMedia(s,l);
     syncVideos();dirty=true;renderProps();renderTracks();commit()};
-  box.oninput=e=>{const t=e.target;if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
-  box.onclick=e=>{const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
+  box.oninput=e=>{const t=e.target;if(t.dataset.lk){lyLookIn(L(e),t);return}if(t.dataset.lb){lyBoxIn(s,L(e),t);return}if(t.dataset.lf!=='text')return;const l=L(e);if(l){l.text=t.value;dirty=true}};
+  box.onclick=e=>{const kb=e.target.closest('button[data-lkf]');if(kb){lyKf(s,L(e),kb.dataset.lkf);return}const ba=e.target.closest('button[data-lba]');if(ba){lyBoxAct(s,L(e),ba.dataset.lba);return}const b=e.target.closest('button[data-lm],button[data-lx]');if(!b)return;const i=+b.closest('[data-li]').dataset.li,l=s.layers[i];
     if(b.dataset.lx!==undefined){dropLayerMedia(s,l);s.layers.splice(i,1)}
     else{const j=i+ +b.dataset.lm;if(j<0||j>=s.layers.length)return;[s.layers[i],s.layers[j]]=[s.layers[j],s.layers[i]]}
     syncVideos();dirty=true;renderProps();renderTracks();commit()};
 }
 function renderCalc(){
-  const s=cur(),c=$('calc');if(!s||!c)return;
+  const s=cur(),c=$('calc');if(!s||!c)return;lyBoxFill();
   const area=mW(s)*mH(s);
   const rows=[['Size',`${mW(s).toFixed(2)} × ${mH(s).toFixed(2)} m`],['Panel',`${ppx(s)}×${ppy(s)} px`],['Panels',fmt(s.pw*s.ph)],['Area',area.toFixed(2)+' m²'],['Power max / avg',`${fmt(Math.round(area*WMAX_M2))} / ${fmt(Math.round(area*WAVG_M2))} W`],['Weight',fmt(Math.round(area*KG_M2))+' kg'],['Min viewing',`${s.pitch.toFixed(1)} m`],['Ideal viewing',`${(s.pitch*3).toFixed(1)} m+`]];
   c.innerHTML=`<div class="big">${resW(s)} × ${resH(s)} px</div>`+rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+`<dt style="grid-column:1/-1;font-size:11px;margin-top:4px">Power and weight use typical cabinet figures: ${KG_M2} kg/m², ${WMAX_M2} W/m² max.</dt>`;
@@ -845,8 +835,8 @@ function syncInputs(){
 function renderGlobals(){
   $('v-led').checked=state.led;$('v-ppl').checked=state.people;$('v-aud').value=state.audience||'stand';$('v-aud').disabled=!state.people;renderSeats();
 }
-const SNAPK=['screens','content','map','text','speed','led','people','sel','tin','tout','avol','amute'];
-const snap=()=>JSON.parse(JSON.stringify(Object.fromEntries(SNAPK.map(k=>[k,state[k]]))));
+const SNAPK=['screens','content','map','text','speed','led','people','sel','tin','tout','avol','amute','ach','xa'];
+const snap=()=>JSON.parse(JSON.stringify(Object.assign(Object.fromEntries(SNAPK.map(k=>[k,state[k]])),{ach:state.ach||'',xa:state.xa||[]})));
 const act=()=>state.scenarios.find(c=>c.id===state.active);
 function ensureScn(){
   if(!Array.isArray(state.scenarios)||!state.scenarios.length){state.scenarios=[{id:'c1',name:'Scenario 1',snap:null}];state.active='c1'}
@@ -884,7 +874,7 @@ function renderScn(){renderFade();state.scenarios.forEach(ensureNext);queueMicro
 }
 function applySnap(c){
   const d=c.snap?JSON.parse(JSON.stringify(c.snap)):null;
-  if(d){d.screens=d.screens.map(o=>Object.assign(mk({}),o));d.tin=d.tin||0;d.tout=d.tout??null;d.avol=d.avol??1;d.amute=!!d.amute;Object.assign(state,d)}
+  if(d){d.screens=d.screens.map(o=>Object.assign(mk({}),o));d.tin=d.tin||0;d.tout=d.tout??null;d.avol=d.avol??1;d.amute=!!d.amute;d.ach=d.ach||'';d.xa=d.xa||[];Object.assign(state,d)}
   state.active=c.id;media=showMedia.get(c.id)||null;syncVideos();fixUid();renderAll();commit();
 }
 function switchScn(id){
@@ -1039,6 +1029,190 @@ function loadMedia(file){
   media=mediaEl(file);showMedia.set(state.active,media);
   state.content='media';renderGlobals();renderProps();dirty=true;
 }
+/* names that only StageWall Production has */
+const LV=null,NETP=false;
+const lyName=(l,j)=>(l.name||'').trim()||'Layer '+(j+2);
+/* ---------- How a layer looks and moves ----------
+   l.op = 0–99 (without it 100 %), l.blend = one of LYB, l.rot = degrees round its middle, l.crop = [left, top, right, bottom] in %,
+   l.mask = 'rect' | 'round' | 'ellipse' | 'diamond' | 'triangle' | 'layer' (l.mlay: the layer whose see-through parts cut it),
+   l.mr = corner radius %, l.mf = soft edge %, l.mi = inverted. l.t0 / l.t1 = start and end on the scenario's timeline in seconds,
+   l.fi / l.fo = fade in and out in seconds. l.kf = keyframes [{t,x,y,w,h,op,r,e}], e: how it moves on to the next one ('' smooth, 'lin', 'hold'). */
+const LYB=[['','Normal','source-over'],['add','Add','lighter'],['screen','Screen','screen'],['multiply','Multiply','multiply'],['overlay','Overlay','overlay'],['lighten','Lighten','lighten'],['darken','Darken','darken'],['softlight','Soft light','soft-light'],['difference','Difference','difference']];
+const LYM=[['','None'],['rect','Rectangle'],['round','Rounded corners'],['ellipse','Ellipse'],['diamond','Diamond'],['triangle','Triangle'],['layer','Another layer']];
+const lyMode=l=>(l.blend&&LYB.find(b=>b[0]===l.blend)||LYB[0])[2];
+const lyN=(v,d,a,b)=>{v=v==null||v===''?NaN:+v;return isFinite(v)?Math.max(a,Math.min(b,v)):d};
+const lyT0=l=>lyN(l.t0,0,0,1e6),lyT1=l=>lyN(l.t1,Infinity,0,1e6);
+// where the layer ends: one that reaches the end of the scenario stays on in a scenario that holds its last picture
+const lyEnd=l=>{const e=lyT1(l);return e>=tOut()-.02?Infinity:e};
+const lyIn=(l,t)=>!l.t0&&l.t1==null||t>=lyT0(l)-1e-4&&t<lyEnd(l);
+const lyKeys=l=>Array.isArray(l.kf)&&l.kf.length?l.kf:null;
+const lyMoves=l=>!!(l.t0||l.t1!=null||l.fi||l.fo||lyKeys(l));
+function lyFade(l,t){if(!l.fi&&!l.fo)return 1;const a=Math.max(lyT0(l),state.tin||0),b=Math.min(lyT1(l),tOut());
+  return Math.max(0,Math.min(1,l.fi>0?(t-a)/l.fi:1,l.fo>0?(b-t)/l.fo:1))}
+// place, size, opacity and rotation at a moment
+function lyPose(s,l,t){const o=l.box||{x:0,y:0,w:resW(s),h:resH(s)},p={x:o.x,y:o.y,w:o.w,h:o.h,op:lyN(l.op,100,0,100),r:lyN(l.rot,0,-1e5,1e5)},K=lyKeys(l);if(!K)return p;
+  const F=['x','y','w','h','op','r'],put=k=>{for(const f of F)if(isFinite(k[f]))p[f]=k[f];return p};
+  if(t<=K[0].t)return put(K[0]);const z=K[K.length-1];if(t>=z.t)return put(z);
+  let i=0;while(i<K.length-2&&t>=K[i+1].t)i++;const a=K[i],b=K[i+1];let u=(t-a.t)/Math.max(1e-6,b.t-a.t);u=a.e==='hold'?0:a.e==='lin'?u:u*u*(3-2*u);
+  put(a);for(const f of F)if(isFinite(a[f])&&isFinite(b[f]))p[f]=a[f]+(b[f]-a[f])*u;return p}
+const lyKfAt=(l,t)=>(lyKeys(l)||[]).findIndex(k=>Math.abs(k.t-t)<.03);
+const lyNow=()=>Math.max(0,Math.round(T*100)/100);
+// change values of a layer: without keyframes the layer itself, with them the keyframe at the playhead (a new one when there is none)
+function lySet(s,l,o){
+  if(lyKeys(l)){let i=lyKfAt(l,T);if(i<0){const k=Object.assign({t:lyNow()},lyPose(s,l,T));for(const f of ['x','y','w','h','op'])k[f]=Math.round(k[f]);k.r=Math.round(k.r*10)/10;l.kf.push(k);l.kf.sort((a,b)=>a.t-b.t);i=l.kf.indexOf(k)}Object.assign(l.kf[i],o);lyDirty();lyRow();return}
+  if(o.op!=null){if(o.op>=100)delete l.op;else l.op=o.op}if(o.r!=null){if(!o.r)delete l.rot;else l.rot=o.r}
+  if('x' in o||'y' in o||'w' in o||'h' in o){const b=Object.assign({x:0,y:0,w:resW(s),h:resH(s)},l.box);for(const f of ['x','y','w','h'])if(f in o)b[f]=o[f];if(b.x===0&&b.y===0&&b.w===resW(s)&&b.h===resH(s))delete l.box;else l.box=b}
+  lyDirty()}
+function lyDirty(){dirty=true;if(LV){LV.st=null;LV.dirty=true}}
+function lyRect(s,l,b){if(!l.box&&!l.kf)return b;const o=lyPose(s,l,T),kx=b.w/resW(s),ky=b.h/resH(s);return {x:b.x+o.x*kx,y:b.y+o.y*ky,w:Math.max(1,o.w*kx),h:Math.max(1,o.h*ky)}}
+/* drawing: all layers of a screen in A0, its place in the picture that is being drawn */
+const lyMatte=(s,l)=>s.layers.some(m=>m!==l&&!m.hide&&m.mask==='layer'&&m.mlay===l.id); // it only gives another layer its shape
+function lyDrawAll(s,A0,comp){for(const l of s.layers){if(l.hide||!lyIn(l,T)||lyMatte(s,l))continue;cx.save();cx.beginPath();cx.rect(A0.x,A0.y,A0.w,A0.h);cx.clip();try{lyPaint(s,l,A0,comp)}finally{cx.restore()}}}
+function lyFill(s,l,b,A0,comp){const {x,y,w,h}=b;
+  if(l.src==='deck'){const v=typeof dkVideo==='function'&&dkVideo(s,l);if(v)FX.media(x,y,w,h,T,v,l.fit||'contain')}
+  else if(l.src==='media'){if(typeof slDraw==='function')slDraw(x,y,w,h,s,l);else FX.media(x,y,w,h,T,screenMedia.get(lkey(s,l))?.el,l.fit||'contain')}
+  else if(l.src==='test'){if(comp)compCard(s,b);else{cx.save();if(l.box||l.kf){cx.translate(x,y);cx.scale(w/A0.w,h/A0.h);cx.translate(-A0.x,-A0.y)}testCard(s,state.screens.indexOf(s));cx.restore()}}
+  else if(l.src==='black'){cx.fillStyle='#000';cx.fillRect(x,y,w,h)}
+  else (FX[l.src]||FX.black)(x,y,w,h,T,l.text)}
+// the part that is left after cropping, and the outline of its mask
+function lyCrop(l,b){const c=l.crop;if(!c)return b;const n=c.map(v=>lyN(v,0,0,100)/100),x=b.x+b.w*n[0],y=b.y+b.h*n[1];return {x,y,w:Math.max(0,b.w*(1-n[0]-n[2])),h:Math.max(0,b.h*(1-n[1]-n[3]))}}
+function lyPath(g,l,b){const {x,y,w,h}=b,k=l.mask;
+  if(k==='ellipse')g.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,7);
+  else if(k==='round')g.roundRect(x,y,w,h,Math.min(w,h)/2*lyN(l.mr,20,0,100)/100);
+  else if(k==='diamond'){g.moveTo(x+w/2,y);g.lineTo(x+w,y+h/2);g.lineTo(x+w/2,y+h);g.lineTo(x,y+h/2);g.closePath()}
+  else if(k==='triangle'){g.moveTo(x+w/2,y);g.lineTo(x+w,y+h);g.lineTo(x,y+h);g.closePath()}
+  else g.rect(x,y,w,h)}
+// a soft or inverted mask as a picture (kept: it only changes with the settings or the shape's proportions)
+const lyMks=new Map();
+function lyMaskPic(l,w,h){const q=Math.min(1,640/Math.max(w,h)),W=Math.max(2,Math.round(w*q)),H=Math.max(2,Math.round(h*q)),key=[W,H,l.mask,l.mr,l.mf,!!l.mi].join();let c=lyMks.get(key);
+  if(c){lyMks.delete(key);lyMks.set(key,c);return c}
+  c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),f=lyN(l.mf,0,0,100)/100*Math.min(W,H)/2;
+  if(l.mi){g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='destination-out'}
+  if(f>.5)g.filter=`blur(${f/4.4}px)`;g.beginPath();lyPath(g,l,{x:f/2,y:f/2,w:Math.max(1,W-f),h:Math.max(1,H-f)});g.fillStyle='#000';g.fill();
+  lyMks.set(key,c);if(lyMks.size>24)lyMks.delete(lyMks.keys().next().value);return c}
+const lyCv=[]; // spare canvases, one for each depth (a mask layer is drawn inside another layer)
+function lyPaint(s,l,A0,comp,depth=0){
+  const o=lyPose(s,l,T),a=o.op/100*lyFade(l,T);if(a<=0)return;const b=lyRect(s,l,A0),m=lyMode(l),r=o.r%360,c=lyCrop(l,b);if(c.w<=0||c.h<=0)return;
+  const mk=l.mask==='layer'?s.layers.find(x=>x.id===l.mlay&&x!==l&&!x.hide)||null:null,soft=l.mask&&l.mask!=='layer'&&(l.mi||l.mf>0)||mk,hard=l.mask&&l.mask!=='layer'&&!soft,boxed=l.box||l.kf;
+  const turn=()=>{if(r){const X=b.x+b.w/2,Y=b.y+b.h/2;cx.translate(X,Y);cx.rotate(r*Math.PI/180);cx.translate(-X,-Y)}},clip=()=>{if(boxed||l.crop||r){cx.beginPath();cx.rect(c.x,c.y,c.w,c.h);cx.clip()}if(hard){cx.beginPath();lyPath(cx,l,c);cx.clip()}};
+  const f=l.src==='media'&&l.pages&&typeof slFades!=='undefined'?slFades.get(lkey(s,l).split('@')[0]):null,plain=l.src==='black'||l.src==='deck'||l.src==='media'&&!(f&&(performance.now()-f.t)/f.d<1),M=cx.getTransform();
+  if(!soft&&(plain||a>=1&&m==='source-over')||M.b||M.c){cx.save();turn();clip();cx.globalAlpha=a;cx.globalCompositeOperation=m;lyFill(s,l,b,A0,comp);cx.restore();return}
+  // on its own first; without rotation exactly on the pixels it ends up on
+  const L=r||depth?-1e5:0,X1=r||depth?1e5:cx.canvas.width,Y1=r||depth?1e5:cx.canvas.height,x0=Math.max(L,Math.floor(b.x*M.a+M.e)),y0=Math.max(L,Math.floor(b.y*M.d+M.f)),w=Math.min(X1,Math.ceil((b.x+b.w)*M.a+M.e))-x0,h=Math.min(Y1,Math.ceil((b.y+b.h)*M.d+M.f))-y0;if(w<1||h<1)return;
+  const q=Math.min(1,8192/Math.max(w,h)),W=Math.ceil(w*q),H=Math.ceil(h*q);let C=lyCv[depth];if(!C){C=lyCv[depth]=document.createElement('canvas');C.g=C.getContext('2d')}
+  if(C.width<W||C.height<H){C.width=Math.max(C.width,W);C.height=Math.max(C.height,H)}
+  const g=C.g,kc=cx,base=()=>g.setTransform(M.a*q,0,0,M.d*q,(M.e-x0)*q,(M.f-y0)*q);g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.clearRect(0,0,W,H);cx=g;g.save();base();
+  try{lyFill(s,l,b,A0,comp);
+    if(soft){g.globalAlpha=1;g.globalCompositeOperation='destination-in';
+      if(!mk)g.drawImage(lyMaskPic(l,c.w*M.a,c.h*M.d),c.x,c.y,c.w,c.h);
+      else if(depth<3){ // the other layer's picture, where it stands on the screen, turned back by this layer's own rotation
+        let D=lyCv[depth+4];if(!D){D=lyCv[depth+4]=document.createElement('canvas');D.g=D.getContext('2d')}if(D.width<W||D.height<H){D.width=Math.max(D.width,W);D.height=Math.max(D.height,H)}
+        const d=D.g;d.setTransform(1,0,0,1,0,0);d.globalCompositeOperation='source-over';d.globalAlpha=1;d.clearRect(0,0,W,H);d.save();d.setTransform(M.a*q,0,0,M.d*q,(M.e-x0)*q,(M.f-y0)*q);
+        if(r){const X=b.x+b.w/2,Y=b.y+b.h/2;d.translate(X,Y);d.rotate(-r*Math.PI/180);d.translate(-X,-Y)}
+        cx=d;try{if(lyIn(mk,T))lyPaintMatte(s,mk,A0,comp)}finally{d.restore();cx=g}
+        g.setTransform(1,0,0,1,0,0);if(l.mi)g.globalCompositeOperation='destination-out';g.drawImage(D,0,0,W,H,0,0,W,H)}}
+  }finally{g.restore();cx=kc}
+  cx.save();turn();clip();cx.globalAlpha=a;cx.globalCompositeOperation=m;
+  if(!r&&q===1){cx.setTransform(1,0,0,1,0,0);cx.drawImage(C,0,0,w,h,x0,y0,w,h)}else cx.drawImage(C,0,0,W,H,(x0-M.e)/M.a,(y0-M.f)/M.d,w/M.a,h/M.d);
+  cx.restore()}
+// a mask layer: its picture with its place, rotation, crop, opacity and fade, without blending
+function lyPaintMatte(s,l,A0,comp){const o=lyPose(s,l,T),b=lyRect(s,l,A0),c=lyCrop(l,b),r=o.r%360;cx.save();
+  if(r){const X=b.x+b.w/2,Y=b.y+b.h/2;cx.translate(X,Y);cx.rotate(r*Math.PI/180);cx.translate(-X,-Y)}
+  cx.beginPath();lyPath(cx,l.mask==='layer'?{}:l,c);cx.clip();cx.globalAlpha=o.op/100*lyFade(l,T);lyFill(s,l,b,A0,comp);cx.restore()}
+/* videos in layers start with their layer and wait outside it */
+function lyMark(S,pre){for(const s of S||[])for(const l of s.layers||[]){if(l.src!=='media')continue;const v=screenMedia.get((pre||state.active)+':'+s.id+'#'+l.id+(typeof slSuffix==='function'?slSuffix(l):''))?.el;if(v&&v.tagName==='VIDEO'){v._t0=lyT0(l);v._t1=lyT1(l)}}}
+const vOut=(v,t)=>v._t0>0&&t<v._t0-1e-4||v._t1<Infinity&&t>=v._t1&&v._t1<tOut()-.02;
+let lySig='';
+function lyTick(){const f=()=>{const L=liveVids().filter(v=>v._t0>0||v._t1<Infinity);if(!L.length)return'';
+    return state.active+L.map(v=>{const o=vOut(v,T);if(o&&!v.paused||!o&&v.paused&&playing&&v._was){if(!o)try{v.currentTime=vt(v,T)}catch(e){}}if(o&&!v._was&&T<v._t0)try{v.currentTime=0}catch(e){}v._was=o;return o?0:1}).join('')},s=LV?withLive(f):f();
+  if(s!==undefined&&s!==lySig){lySig=s;if(s)syncVideos();dirty=true;if(LV)LV.dirty=true}}
+/* ---------- the controls of a layer ---------- */
+const lyOpen=new Set();
+const lySec=(l,k,t,h,on)=>`<details class="lys" data-ls="${k}"${lyOpen.has(k)?' open':''}><summary>${t}${on?' <i title="In use"></i>':''}</summary>${h}</details>`;
+const lyNum=(k,t,v,a='')=>`<label>${t}<input type="number" data-lz="${k}" value="${v}" ${a} aria-label="${t}"></label>`;
+const lyLookHtml=(l,i)=>{const s=cur(),p=s?lyPose(s,l,T):{op:100,r:0};return `<div class="g2" style="margin-top:8px;align-items:end"><label class="rng"><span>Opacity <b data-lkv style="color:var(--ink);font-weight:600">${Math.round(p.op)}%</b></span><input type="range" min="0" max="100" step="1" value="${Math.round(p.op)}" data-lk="op" aria-label="Layer ${i+2} opacity" title="Double-click for 100%"></label><label>Blend<select data-lk="blend" aria-label="Layer ${i+2} blend mode" title="How this layer mixes with what is below it">${LYB.map(b=>`<option value="${b[0]}"${(l.blend||'')===b[0]?' selected':''}>${b[1]}</option>`).join('')}</select></label></div>`};
+const lyMoreHtml=(s,l)=>{const c=l.crop||[0,0,0,0],k=lyKeys(l)||[],O=s.layers.filter(x=>x!==l&&x.mask!=='layer');
+  return lySec(l,'time','Start, end and fades',`<div class="g2">${lyNum('t0','Start, seconds',l.t0||'','min="0" step="0.1" placeholder="0"')}${lyNum('t1','End, seconds',l.t1??'','min="0" step="0.1" placeholder="End of scenario"')}${lyNum('fi','Fade in, seconds',l.fi||'','min="0" max="600" step="0.1" placeholder="0"')}${lyNum('fo','Fade out, seconds',l.fo||'','min="0" max="600" step="0.1" placeholder="0"')}</div>`,l.t0||l.t1!=null||l.fi||l.fo)
+  +lySec(l,'crop','Rotation, crop and mask',`<div class="g2">${lyNum('rot','Rotation, degrees',Math.round(lyPose(s,l,T).r*10)/10,'step="1"')}<span></span>${['Crop left, %','Crop top, %','Crop right, %','Crop bottom, %'].map((t,i)=>lyNum('c'+i,t,c[i]||0,'min="0" max="100" step="1"')).join('')}</div>
+    <label style="margin-top:6px">Mask<select data-lz="mask" aria-label="Mask">${LYM.map(m=>`<option value="${m[0]}"${(l.mask||'')===m[0]?' selected':''}${m[0]==='layer'&&!O.length?' disabled':''}>${m[1]}</option>`).join('')}</select></label>
+    ${l.mask==='layer'?`<label style="margin-top:6px">Shape comes from<select data-lz="mlay" aria-label="Mask layer">${O.map(x=>`<option value="${esc(x.id)}"${x.id===l.mlay?' selected':''}>${esc(lyName(x,s.layers.indexOf(x)))}</option>`).join('')}</select></label><p class="note" style="margin-top:4px">This layer shows only where that layer has a picture, such as a PNG with see-through parts. That layer itself is then not shown.</p>`:''}
+    ${l.mask?`<div class="g2" style="margin-top:6px">${l.mask==='round'?lyNum('mr','Corner radius, %',l.mr??20,'min="0" max="100" step="1"'):''}${l.mask!=='layer'?lyNum('mf','Soft edge, %',l.mf||0,'min="0" max="100" step="1"'):''}</div><label class="chk"><input type="checkbox" data-lz="mi"${l.mi?' checked':''}>Invert the mask</label>`:''}`,l.rot||l.crop||l.mask)
+  +lySec(l,'kf','Keyframes',`<p class="note" data-lkn style="margin:4px 0 6px">${lyKfSay(l)}</p><div class="scrow" style="margin-top:0"><button data-lkf="prev" aria-label="Previous keyframe" title="Go to the keyframe before">‹</button><button data-lkf="add" title="Keep the position, size, opacity and rotation of this moment as a keyframe">Add at playhead</button><button data-lkf="next" aria-label="Next keyframe" title="Go to the next keyframe">›</button></div>
+    ${k.length?`<label style="margin-top:6px">From this keyframe to the next<select data-lz="e" aria-label="Movement to the next keyframe"><option value="">Smooth</option><option value="lin">Steady speed</option><option value="hold">Jump at the next keyframe</option></select></label><div class="scrow"><button data-lkf="del">Delete keyframe</button><button data-lkf="clear">Remove all</button></div>`:''}`,k.length)};
+function lyKfSay(l){const K=lyKeys(l);if(!K)return 'Move the playhead, add a keyframe, move the playhead again and change the position, size, opacity or rotation.';const i=lyKfAt(l,T);return i>=0?`Keyframe ${i+1} of ${K.length} · ${K[i].t.toFixed(2)} s`:`${K.length} keyframe${K.length>1?'s':''}. Changing a value adds one at the playhead.`}
+// a number, choice or tick box of the sections above
+function lyZ(s,l,t){const k=t.dataset.lz,v=t.type==='checkbox'?t.checked:t.value,n=parseFloat(v),set=(f,x)=>{if(x==null||x===false||x==='')delete l[f];else l[f]=x},r2=x=>Math.round(x*100)/100;let again=false;
+  if(k==='t0'){const x=isFinite(n)&&n>0?r2(n):null;lyShift(l,(x||0)-lyT0(l),false);set('t0',x);if(l.t1!=null&&l.t1<=lyT0(l)+.05)l.t1=r2(lyT0(l)+.1);again=true}
+  else if(k==='t1'){set('t1',isFinite(n)&&n>0?r2(Math.max(lyT0(l)+.1,n)):null);again=true}
+  else if(k==='fi'||k==='fo')set(k,isFinite(n)&&n>0?r2(Math.min(600,n)):null);
+  else if(k==='rot'){if(isFinite(n))lySet(s,l,{r:Math.round(n*10)/10})}
+  else if(/^c[0-3]$/.test(k)){const c=(l.crop||[0,0,0,0]).slice(),i=+k[1];c[i]=isFinite(n)?Math.max(0,Math.min(99-(c[(i+2)%4]||0),n)):0;set('crop',c.some(Boolean)?c:null)}
+  else if(k==='mask'){set('mask',v);if(v==='layer'){const o=s.layers.find(x=>x!==l&&x.mask!=='layer');l.mlay=o&&o.id}else delete l.mlay;again=true}
+  else if(k==='mlay')l.mlay=v;else if(k==='mr')l.mr=isFinite(n)?Math.max(0,Math.min(100,n)):20;else if(k==='mf')set('mf',isFinite(n)&&n>0?Math.min(100,n):null);else if(k==='mi')set('mi',v);
+  else if(k==='e'){const K=lyKeys(l);if(K){let i=lyKfAt(l,T);if(i<0)i=Math.max(0,K.filter(x=>x.t<=T).length-1);if(v)K[i].e=v;else delete K[i].e}}
+  lyDirty();syncVideos();lySig='?';return again}
+function lyShift(l,d,both){if(both){}if(d&&l.kf)for(const k of l.kf)k.t=Math.max(0,Math.round((k.t+d)*100)/100)}
+function lyKf(s,l,a){const K=lyKeys(l);
+  if(a==='add'){if(!K)l.kf=[];let i=lyKfAt(l,T);if(!K){const k=lyPose(s,l,T);l.kf=[Object.assign({t:lyNow()},k)]}else if(i<0)lySet(s,l,{})}
+  else if(a==='del'&&K){let i=lyKfAt(l,T);if(i<0){toast('Move the playhead onto a keyframe first (the ‹ and › buttons do that).');return}const k=K.splice(i,1)[0];if(!K.length)lyUnkey(s,l,k)}
+  else if(a==='clear'&&K)lyUnkey(s,l,lyPose(s,l,T));
+  else if(K){const L=K.map(k=>k.t),t=a==='prev'?L.filter(x=>x<T-.02).pop():L.find(x=>x>T+.02);if(t!=null){T=t;seekAll(T);drawTl()}lyDirty();lyRow();return}
+  lyDirty();commit();renderProps();renderTracks()}
+function lyUnkey(s,l,k){delete l.kf;lySet(s,l,{x:Math.round(k.x),y:Math.round(k.y),w:Math.round(k.w),h:Math.round(k.h),op:Math.round(k.op),r:Math.round((k.r||0)*10)/10})}
+function lyLookIn(l,t){if(!l)return;const s=cur();
+  if(t.dataset.lk==='op'){const v=Math.max(0,Math.min(100,Math.round(+t.value)));lySet(s,l,{op:v});const o=t.closest('label').querySelector('[data-lkv]');if(o)o.textContent=v+'%'}
+  else if(t.value)l.blend=t.value;else delete l.blend;
+  lyDirty();lySend()}
+// the outputs follow while a slider or a clip is dragged
+function lySend(){const n=Date.now();if(n-(lySend.at||0)<60){if(!lySend.t)lySend.t=setTimeout(()=>{lySend.t=0;lySend()},60);return}lySend.at=n;if(typeof netStateNow==='function')netStateNow()}
+addEventListener('dblclick',e=>{const t=e.target;if(!t.matches||!t.matches('input[data-lk="op"]'))return;t.value=100;t.dispatchEvent(new Event('change',{bubbles:true}))});
+document.addEventListener('click',e=>{const d=e.target.closest&&e.target.closest('summary')?.parentNode;if(d&&d.dataset.ls){if(d.open)lyOpen.delete(d.dataset.ls);else lyOpen.add(d.dataset.ls)}},true); // (at once: the inspector may be drawn again before it has opened)
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.ls){if(d.open)lyOpen.add(d.dataset.ls);else lyOpen.delete(d.dataset.ls)}},true);
+// the values of this moment in the open controls (they change along the timeline with keyframes)
+function lyRow(){lyBoxFill();const s=cur();if(!s||!s.layers)return;const A=document.activeElement;document.querySelectorAll('#lyrs [data-li]').forEach(d=>{const l=s.layers[+d.dataset.li];if(!l)return;const p=lyPose(s,l,T),q=x=>d.querySelector(x);
+  let e=q('[data-lk="op"]');if(e&&e!==A){e.value=Math.round(p.op);const o=q('[data-lkv]');if(o)o.textContent=Math.round(p.op)+'%'}e=q('[data-lz="rot"]');if(e&&e!==A)e.value=Math.round(p.r*10)/10;
+  e=q('[data-lkn]');if(e)e.textContent=lyKfSay(l);e=q('[data-lz="e"]');if(e&&e!==A){const K=lyKeys(l)||[];let i=lyKfAt(l,T);if(i<0)i=Math.max(0,K.filter(x=>x.t<=T).length-1);e.value=K[i]&&K[i].e||''}})}
+let lyRowT=-1;
+function lyRowTick(){const s=cur();if(T===lyRowT||!s||!(s.layers||[]).some(l=>lyKeys(l)))return;lyRowT=T;lyRow()}
+/* ---------- a layer on the timeline ----------
+   Drag its ends to set when it starts and stops, drag it by its middle to move it; the diamonds are its keyframes. */
+function lyLane(l,c,col,L,w){const a=Math.min(lyT0(l),L),e=Math.min(lyT1(l),L),D=Math.max(.01,e-a),d=c.el&&c.el.tagName==='VIDEO'&&isFinite(c.el.duration)?c.el.duration:0,p=t=>(t/D*100)+'%';let h='';
+  if(d>0&&onceMode())h=`<div class="clip" style="left:0;width:${p(Math.min(d,D))};background:${col}cc">${esc(c.label)}</div>`+(d<D-1e-3?`<div class="clip pat" style="left:${p(d)};width:${p(D-d)};background:${col}55">⏸ hold last frame</div>`:'');
+  else if(d>0){for(let k=0;k*d<D-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${p(k*d)};width:${p(Math.min(d,D-k*d))};background:${col}cc">${k?'↻ loop':esc(c.label)}</div>`}
+  else h=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'44':'cc'}">${esc(c.label)}</div>`;
+  const fi=Math.min(1,(l.fi||0)/D)*100,fo=Math.min(1,(l.fo||0)/D)*100;
+  return `<div class="lcw" style="left:${w(a)};width:${w(e-a)}" title="Drag to move, drag the ends to change the start and the end">${h}${fi?`<svg class="lcf" style="left:0;width:${fi}%" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="M0 0H1L0 1Z"/></svg>`:''}${fo?`<svg class="lcf" style="right:0;width:${fo}%" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="M0 0H1V1Z"/></svg>`:''}<i class="lch l"></i><i class="lch r"></i></div>${(l.kf||[]).map((k,i)=>`<b class="lkf" data-k="${i}" style="left:${w(Math.min(L,k.t))}" title="Keyframe at ${k.t} s. Drag to move it."></b>`).join('')}`}
+if(!NETP){
+  const st=document.createElement('style');st.textContent=`.lcw{position:absolute;top:0;bottom:0;cursor:grab;touch-action:none}.lch{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2}.lch.l{left:0;border-left:3px solid #ffffffb0;border-radius:3px 0 0 3px}.lch.r{right:0;border-right:3px solid #ffffffb0;border-radius:0 3px 3px 0}
+.lcf{position:absolute;top:2px;bottom:2px;height:calc(100% - 4px);pointer-events:none;z-index:1}.lcf path{fill:rgba(8,10,16,.72)}
+.lkf{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;transform:rotate(45deg);background:#ffd166;border:1px solid #2a1d00;border-radius:2px;cursor:ew-resize;z-index:3;touch-action:none}
+.lys{margin-top:8px;border-top:1px solid var(--ln);padding-top:6px}.lys summary{cursor:pointer;font-size:13px;color:var(--ink);min-height:26px;display:flex;align-items:center;gap:6px}.lys summary::before{content:'▸';color:var(--mu)}.lys[open] summary::before{content:'▾'}.lys summary i{width:7px;height:7px;border-radius:50%;background:var(--acc)}`;document.head.appendChild(st);
+  const box=$('tl-tracks');let g=null;
+  const near=(x,skip)=>{const S=[0,g.L,T,state.tin||0,tOut()];for(const s of state.screens)for(const l of s.layers||[])if(l!==g.l){if(l.t0)S.push(l.t0);if(l.t1!=null)S.push(l.t1)}if(skip!=='k')for(const k of g.l.kf||[])S.push(k.t);const lim=6/g.W*g.L,b=S.reduce((m,v)=>Math.abs(v-x)<Math.abs(m-x)?v:m,1e9);return Math.abs(b-x)<lim?b:x};
+  const rd=x=>Math.round(x*100)/100;
+  box.addEventListener('pointerdown',e=>{if(e.button)return;const ln=e.target.closest('.lane'),cw=e.target.closest('.lcw'),kf=e.target.closest('.lkf'),row=ln&&ln.previousElementSibling;if(!row||!row.dataset.lid||!(cw||kf))return;
+    const s=byId(row.dataset.sid),l=s&&(s.layers||[]).find(x=>x.id===row.dataset.lid);if(!l)return;e.stopPropagation();const r=ln.getBoundingClientRect(),L=tLen();
+    g={s,l,L,W:r.width,x:r.left,x0:e.clientX,on:false,what:kf?'k':e.target.classList.contains('lch')?(e.target.classList.contains('l')?'a':'b'):'m',k:kf?l.kf[+kf.dataset.k]:null,a:lyT0(l),e:Math.min(lyT1(l),L),kt:(l.kf||[]).map(k=>k.t)};
+    box.setPointerCapture(e.pointerId)},true);
+  box.addEventListener('pointermove',e=>{if(!g)return;e.stopPropagation();if(!g.on&&Math.abs(e.clientX-g.x0)<4)return;g.on=true;
+    const l=g.l,d=(e.clientX-g.x0)/g.W*g.L,at=(e.clientX-g.x)/g.W*g.L;
+    if(g.what==='a'){const x=rd(Math.max(0,Math.min(g.e-.1,near(at))));if(x>0)l.t0=x;else delete l.t0}
+    else if(g.what==='b'){const x=rd(Math.max(lyT0(l)+.1,Math.min(g.L,near(at))));if(x>=g.L-.02)delete l.t1;else l.t1=x}
+    else if(g.what==='k'){g.k.t=rd(Math.max(0,Math.min(g.L,near(at,'k'))));l.kf.sort((a,b)=>a.t-b.t)}
+    else{const D=g.e-g.a;let x=Math.max(0,Math.min(g.L-.1,g.a+d)),n=near(x),m=near(x+D);if(n!==x)x=n;else if(m!==x+D)x=Math.max(0,m-D);x=rd(x);if(x>0)l.t0=x;else delete l.t0;const z=rd(x+D);if(z>=g.L-.02)delete l.t1;else l.t1=z;(l.kf||[]).forEach((k,i)=>{k.t=rd(Math.max(0,g.kt[i]+x-g.a))})}
+    lySig='?';lyDirty();lyRowT=-1;renderTracks();lySend();$('tl-info').textContent=g.what==='k'?'Keyframe at '+g.k.t.toFixed(2)+' s':`Layer from ${lyT0(l).toFixed(2)} s to ${lyT1(l)<Infinity?lyT1(l).toFixed(2)+' s':'the end'}`},true);
+  const end=e=>{if(!g)return;e.stopPropagation();const q=g;g=null;
+    if(!q.on){if(state.sel!==q.s.id)select(q.s.id);T=q.what==='k'?q.k.t:Math.max(0,Math.min(q.L,(e.clientX-q.x)/q.W*q.L));seekAll(T);dirty=true;lyRowT=-1;drawTl();return}
+    syncVideos();seekAll(T);commit();renderTracks();if(state.sel===q.s.id)renderProps()};
+  box.addEventListener('pointerup',end,true);box.addEventListener('pointercancel',end,true)}
+const lyBoxHtml=(s,l,i)=>`<div class="lbx" style="margin-top:8px"><div class="g2">${[['x','X'],['y','Y'],['w','Width'],['h','Height']].map(([k,t])=>`<label>${t}, px<input type="number" step="1" data-lb="${k}"${k==='w'||k==='h'?' min="1"':''} aria-label="Layer ${i+2} ${t.toLowerCase()} in pixels"></label>`).join('')}</div><div class="scrow"><button data-lba="fill" title="Cover the whole screen">Fill screen</button><button data-lba="centre" title="Put it in the middle of the screen">Centre</button></div></div>`;
+const lyBox=(s,l)=>{const p=lyPose(s,l,T);return {x:Math.round(p.x),y:Math.round(p.y),w:Math.round(p.w),h:Math.round(p.h)}};
+function lyBoxIn(s,l,el){const v=Math.round(parseFloat(el.value)),k=el.dataset.lb;if(!l||!isFinite(v)||(k==='w'||k==='h')&&v<1)return;lySet(s,l,{[k]:v});lySend()}
+function lyBoxAct(s,l,a){
+  if(a==='fill')lySet(s,l,{x:0,y:0,w:resW(s),h:resH(s)});else{const o=lyBox(s,l);lySet(s,l,{x:Math.round((resW(s)-o.w)/2),y:Math.round((resH(s)-o.h)/2)})}
+  lyBoxFill();commit()}
+// the numbers, also after the screen itself got another size
+function lyBoxFill(){const s=cur();if(!s||!s.layers)return;document.querySelectorAll('#lyrs [data-lb]').forEach(e=>{const l=s.layers[+e.closest('[data-li]').dataset.li];if(l&&e!==document.activeElement)e.value=lyBox(s,l)[e.dataset.lb]})}
 /* layers: a screen's base content is layer 1; s.layers holds the layers stacked above it.
    Each layer has its own content; a layer's media is stored per scenario under "scenario:screen#layer". */
 const lkey=(s,l)=>mk2(s.id)+'#'+l.id;
@@ -1451,7 +1625,7 @@ function collectMedia(){
   const ids=new Set(state.scenarios.map(c=>c.id));
   for(const [c,el] of showMedia){const i=add(el?._file);if(i!=null&&ids.has(c))man.show[c]=i}
   for(const [k,m] of screenMedia){const i=add(m.el?._file);if(i!=null&&ids.has(k.split(':')[0]))man.screens[k]=i}
-  for(const [c,au] of audioMap){const i=add(au.file);if(i!=null&&ids.has(c))man.audio[c]=i}
+  for(const [c,au] of audioMap){const i=add(au.file);if(i!=null&&ids.has(c.split('~')[0]))man.audio[c]=i}
   models.forEach(m=>{const i=add(m.file);if(i!=null)man.models.push({i,name:m.name,unit:m.unit,scale:m.scale,x:m.x,y:m.y,z:m.z,rx:m.rx,ry:m.ry,rz:m.rz,vis:m.vis})});
   return {files,man};
 }
@@ -1523,21 +1697,23 @@ let last=performance.now(),lastTc=0;
 /* per-scenario timeline: length = longest video in the scenario, else 30 s */
 // in a play-once scenario videos don't wrap: past their end they hold the last frame
 const onceMode=()=>{const e=act()?.end;return e==='once'||e==='jump'};
-const vt=(v,t)=>isFinite(v.duration)&&v.duration>0?(onceMode()?Math.min(t,Math.max(0,v.duration-.04)):t%v.duration):t;
+const vt=(v,t)=>{t=v._t0>0?Math.max(0,t-v._t0):t;return isFinite(v.duration)&&v.duration>0?(onceMode()?Math.min(t,Math.max(0,v.duration-.04)):t%v.duration):t};
 function liveVids(){
+  lyMark(state.screens);
   const L=[];if(state.content==='media'&&media)L.push(media);
   state.screens.forEach(s=>{if(s.src==='media'){const e=screenMedia.get(mk2(s.id))?.el;if(e)L.push(e)}L.push(...layerEls(s))});
   return [...new Set(L)].filter(v=>v.tagName==='VIDEO');
 }
-function tLen(){let m=0;liveVids().forEach(v=>{if(isFinite(v.duration))m=Math.max(m,v.duration)});const a=curAudio()?.el;if(a&&isFinite(a.duration))m=Math.max(m,a.duration);return m>0?m:30}
+function tLen(){let m=0;liveVids().forEach(v=>{if(isFinite(v.duration))m=Math.max(m,v.duration)});const a=curAudio()?.el;if(a&&isFinite(a.duration))m=Math.max(m,a.duration);if(!(m>0))m=30;for(const s of state.screens)for(const l of s.layers||[])if(l.t1!=null&&isFinite(l.t1)&&!l.hide)m=Math.max(m,+l.t1);return m}
 const tOut=()=>Math.min(tLen(),state.tout??Infinity);
 function seekAll(t){liveVids().forEach(v=>{try{v.currentTime=vt(v,t)}catch(e){}});videoAudios(state.screens).forEach(x=>{try{x.au.el.currentTime=vt(x.video,t)}catch(e){}});setTimeout(syncVideos,60);const a=curAudio()?.el;if(a&&isFinite(a.duration)){lastAuSeek=performance.now();try{a.currentTime=vt(a,t)}catch(e){}if(playing&&(!onceMode()||t<a.duration))a.play().catch(()=>{});else a.pause()}}
 const fmtT=t=>{const m=Math.floor(t/60),s=t%60;return `${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`};
 let tickL=0,lastSig='';
 function drawTl(){
   const L=tLen(),i=Math.min(state.tin||0,L),o=tOut(),p=x=>(Math.max(0,Math.min(1,x/L))*100)+'%';
-  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+l.src+!!l.hide+!!l.vmute+layerClip(s,l).label+(l.src==='media'&&layerEntry(s,l)?.au?.name||'')).join('/')+!!s.vmute+(s.src==='media'&&baseEntry(s)?.au?.name||'')).join(',');
+  const sg=L+'|'+onceMode()+'|'+state.sel+'|'+state.content+'|'+state.amute+'|'+(curAudio()?.name||'')+(curAudio()?.el.duration||0)+'|'+state.screens.map(s=>s.id+s.vis+s.name+clipFor(s).label+(s.layers||[]).map(l=>l.id+(l.name||'')+[l.t0,l.t1,l.fi,l.fo,(l.kf||[]).map(k=>k.t)].join()+l.src+!!l.hide+!!l.vmute+layerClip(s,l).label+(l.src==='media'&&layerEntry(s,l)?.au?.name||'')).join('/')+!!s.vmute+(s.src==='media'&&baseEntry(s)?.au?.name||'')).join(',');
   if(sg!==lastSig){lastSig=sg;renderTracks()}
+  lyRowTick();
   if(L!==tickL){tickL=L;const st=[1,2,5,10,15,30,60,120,300,600].find(s=>L/s<=8)||1200;let h='';for(let t=0;t<=L+1e-6;t+=st)h+=`<i style="left:${t/L*100}%"></i><b style="left:${t/L*100}%;${t/L>.95?'transform:translateX(calc(-100% - 3px))':''}">${t>=60?Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0'):Math.round(t)+'s'}</b>`;$('tl-ticks').innerHTML=h}
   $('tl-range').style.left=p(i);$('tl-range').style.width=(Math.max(0,o-i)/L*100)+'%';
   $('tl-in').style.left=p(i);$('tl-out').style.left=p(o);$('tl-head').style.left=p(Math.min(T,L));
@@ -1602,7 +1778,7 @@ function renderTracks(){
     else if(d>0){for(let k=0;k*d<L-1e-3&&k<50;k++)clips+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:${col}${k?'b0':''}">${k?'↻ loop':esc(c.label)}</div>`}
     else clips=`<div class="clip ${c.pat?'pat':''}" style="left:0;width:100%;background:${col}${c.pat?'55':''}">${esc(c.label)}</div>`;
     const vaRow=(e,muted,tag)=>e?.au?`<div class="tll trk val" data-sid="${esc(s.id)}"><span>♪ Audio</span><button class="va-m" data-vam="${tag}" aria-pressed="${muted}" title="${muted?'Unmute':'Mute'} this video's audio">${muted?'Unmute':'Mute'}</button></div><div class="lane va-lane" style="${muted?'opacity:.35':''}"><canvas class="va-cv" data-vak="${tag}"></canvas><div class="clip" style="left:0;width:${w(Math.min(L,isFinite(e.au.el.duration)?e.au.el.duration:L))};background:transparent;border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">${esc(e.au.name)}</div>${(()=>{const d=e.au.el.duration;if(onceMode()||!isFinite(d)||d<=0)return'';let h='';for(let k=1;k*d<L-1e-3&&k<50;k++)h+=`<div class="clip" style="left:${w(k*d)};width:${w(Math.min(d,L-k*d))};background:rgba(33,199,168,.22);border-left-color:#21c7a8;color:#9ff0de;pointer-events:none">↻ loop</div>`;return h})()}</div>`:'';
-    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)} · layer ${j+2}"><span>↳ Layer ${j+2}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${laneClips(lc,col,L,w,true)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
+    const lyr=(s.layers||[]).map((l,j)=>{const lc=layerClip(s,l),le=l.src==='media'?layerEntry(s,l):null;return `<div class="tll trk lyl ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" data-lid="${esc(l.id)}" title="${esc(s.name)} · ${esc(lyName(l,j))}"><span>↳ ${esc(lyName(l,j))}</span></div><div class="lane" style="${s.vis&&!l.hide?'':'opacity:.35'}">${lyLane(l,lc,col,L,w)}</div>`+vaRow(le,!!l.vmute,esc(s.id)+'#'+esc(l.id))}).reverse().join('');
     const be=s.src==='media'?baseEntry(s):null;
     return lyr+`<div class="tll trk ${s.id===state.sel?'on':''}" data-sid="${esc(s.id)}" title="${esc(s.name)}"><i style="background:${col}"></i><span>${esc(s.name)}</span><button class="ly-plus" data-addl="${esc(s.id)}" title="Add a layer to ${esc(s.name)}" aria-label="Add a layer to ${esc(s.name)}">+</button></div><div class="lane" style="${s.vis?'':'opacity:.35'}">${clips}</div>`+vaRow(be,!!s.vmute,esc(s.id));
   }).join('');
@@ -1803,6 +1979,7 @@ function loop(now){
   requestAnimationFrame(loop);
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing){T+=dt;const o=tOut();if(T>=o)endReached(o);else if(T<(state.tin||0)-.05){T=state.tin||0;seekAll(T);dirty=true}}
+  lyTick();
   if(dirty||(playing&&animated())){drawContent();dirty=false}
   fadeTick(now);
   if(tw){const k=Math.min(1,(now-tw.s)/700),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);orbit.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw=null}
