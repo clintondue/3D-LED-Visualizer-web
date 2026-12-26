@@ -1484,6 +1484,15 @@ renderer.domElement.addEventListener('pointerup',e=>{
   const id=o?(o.userData.id||o.userData.model):null;
   select(id);
 });
+// double-click a screen to load media onto it
+const dblIn=Object.assign(document.createElement('input'),{type:'file',accept:'image/*,video/*',hidden:true});document.body.append(dblIn);
+dblIn.onchange=()=>{const sc=state.screens.find(x=>x.id===dblIn.dataset.id);if(sc&&dblIn.files[0])loadScreenMedia(sc,dblIn.files[0]);dblIn.value=''};
+renderer.domElement.addEventListener('dblclick',e=>{
+  const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values()].filter(m=>m.visible),true)[0];
+  let o=hit&&hit.object;while(o&&!o.userData.id)o=o.parent;if(!o)return;
+  select(o.userData.id);dblIn.dataset.id=o.userData.id;dblIn.click();
+});
 
 /* click menu: download a screen's media or its current frame */
 let dlc=null;
