@@ -73,7 +73,7 @@ aside h3{font:500 12px/1 Inter,sans-serif;color:var(--mu);margin:16px 0 8px}
 .slist button{display:flex;align-items:center;gap:8px;text-align:left;background:transparent;border-color:transparent;padding:6px 8px;min-height:40px}
 .slist button.on{background:#1f2738;border-color:#2f3b56}
 .slist i{width:10px;height:10px;border-radius:2px;flex:none}
-.slist span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slist span{flex:1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:anywhere}
 .slist small{color:var(--mu);font-size:12px}
 .slist .off span{opacity:.45}
 .add{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
@@ -141,7 +141,9 @@ label.chk input{flex:none;width:16px;height:16px;accent-color:var(--acc)}
     #scn small{min-width:16px;text-align:right}
     #scn em{font-style:normal;font-size:11px;color:var(--mu);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #sc-end{margin-top:10px}
-    #scn .srow{display:flex;gap:6px;align-items:center}
+    /* (the padding is room for the focus ring) */
+    #scn{position:relative;max-height:max(180px,30vh);overflow-y:auto;padding:3px;margin:0 -3px 10px}
+    #scn .srow{display:flex;flex:none;gap:6px;align-items:center}
     #scn .srow>button:first-child,#scn .rn{flex:1}
     #scn .rn{min-height:40px;font-weight:500}
     #scn button.go{flex:none;justify-content:center;background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600;padding:0 16px;min-height:40px}
@@ -218,7 +220,7 @@ footer{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px 
 .cvr>button:disabled{opacity:.35}
 #tc{font:600 28px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);min-width:142px;white-space:nowrap}
 #tp{display:flex;align-items:center;gap:10px}
-.file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;border-radius:6px}.file:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 footer label{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
 footer input[type=range]{width:90px;accent-color:var(--acc)}
@@ -236,6 +238,7 @@ footer input[type=range]{width:90px;accent-color:var(--acc)}
   #tp{position:fixed;left:0;right:0;bottom:0;z-index:50;padding:8px 14px;background:var(--pn);border-top:1px solid var(--ln)}
   body.no-b footer{display:block;padding:0;border:0}body.no-b footer>:not(#tp){display:none}
   #msgs{position:fixed}
+  #scn{max-height:none}
 }
 </style>
 <footer>
@@ -692,7 +695,7 @@ function renderStats(){
 /* ---------- UI ---------- */
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderList(){
-  $('list').innerHTML=state.screens.map((s,i)=>`<button data-id="${esc(s.id)}" class="${s.id===state.sel?'on':''} ${s.vis?'':'off'}"><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(s.name)}</span><small>${s.src?'own · ':''}${resW(s)}×${resH(s)}</small></button>`).join('');
+  $('list').innerHTML=state.screens.map((s,i)=>`<button data-id="${esc(s.id)}" title="${esc(s.name)}" class="${s.id===state.sel?'on':''} ${s.vis?'':'off'}"><i style="background:${COLORS[i%COLORS.length]}"></i><span>${esc(s.name)}</span><small>${s.src?'own · ':''}${resW(s)}×${resH(s)}</small></button>`).join('');
 }
 const F=(k,l,st=.1,ex='')=>`<label>${l}<input id="p-${k}" data-k="${k}" type="number" step="${st}" ${ex}></label>`;
 function renderProps(){
@@ -700,7 +703,8 @@ function renderProps(){
   if(s&&s.src==='crawl'&&s.text==null)s.text=state.text||'Live tonight';
   if(md){renderModelProps(md,R);return}
   if(inspAudio&&curAudio()){renderAudioProps(R);return}
-  if(!s){R.innerHTML='<p class="hint">Select a screen on the stage or in the list to edit it.</p>';return}
+  if(!s){R.innerHTML=state.screens.length?'<p class="hint">Select a screen on the stage or in the list to edit it.</p>':'<p class="hint">The stage is empty. Start with a flat LED screen, or pick another kind under Add a screen.</p><button class="on" style="width:100%">Add your first screen</button>';
+    if(!state.screens.length)R.querySelector('button').onclick=()=>document.querySelector('[data-add=flat]').click();return}
   R.innerHTML=`<div class="ph"><input id="p-name" data-k="name" type="text" aria-label="Screen name"><label class="chk"><input id="p-vis" data-k="vis" type="checkbox">On</label></div>
   <h3>Panels</h3><div class="g2">${F('pw','Panels wide',1,'min=1')}${F('ph','Panels high',1,'min=1')}${F('panW','Panel width mm',1,'min=50')}${F('panH','Panel height mm',1,'min=50')}<label>Pixel pitch<select id="p-pitchsel" aria-label="Pixel pitch">${PITCHES.map(p=>`<option value="${p}">${PITCH_NAME[p]||'P'+p} · ${p} mm</option>`).join('')}<option value="custom">Custom…</option></select><input id="p-pitch" data-k="pitch" type="number" step="0.01" min="0.5" aria-label="Custom pitch in mm" placeholder="mm" style="margin-top:4px"></label></div>
   ${canMulti(s)?`<h3>Curve</h3><div class="seg" style="margin-bottom:8px"><button id="cv-one" class="${multiCurve(s)?'':'on'}">Single curve</button><button id="cv-multi" class="${multiCurve(s)?'on':''}">Multiple points</button></div>`:''}
@@ -880,7 +884,7 @@ function endReached(o){
   T=state.tin||0;seekAll(T);dirty=true;
 }
 function renderScn(){renderFade();state.scenarios.forEach(ensureNext);queueMicrotask(renderEnd);
-  $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="Double-click to rename"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
+  $('scn').innerHTML=state.scenarios.map((c,i)=>`<div class="srow" data-row="${esc(c.id)}"><button data-c="${esc(c.id)}" class="${c.id===state.active?'on':''}" title="${esc(c.name)} · double-click to rename"><i style="background:${c.id===state.active?'var(--acc)':'#3a4254'}"></i><span>${esc(c.name)}</span><em>${c.end==='once'?(c.next?'→ '+esc(state.scenarios.find(x=>x.id===c.next)?.name||''):'1× stop'):'↻ loop'}</em><small>${i+1}</small></button><button class="go" data-go="${esc(c.id)}" aria-label="Go to ${esc(c.name)} from the start">Go</button></div>`).join('');
   $('sc-del').disabled=state.scenarios.length<2;
 }
 function applySnap(c,go){
@@ -919,6 +923,8 @@ function fadeTick(now){
   if(animatedPrev&&playing&&!prev.hold)drawPrev(now);
   meshes.forEach((m,id)=>{const u=m.material.uniforms,a=prev.atlas.get(id);u.fade.value=e;if(a)u.prect.value.set(a.x/prev.AW,a.y/prev.AH,a.w/prev.AW,a.h/prev.AH);else u.prect.value.set(0,0,0,0)});
 }
+// the scenario that starts to play comes into view, in the list only: the panel around it stays where it is
+function scnShow(id){const r=id&&document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`),b=$('scn');if(r)b.scrollTop=Math.max(r.offsetTop+r.offsetHeight+3-b.clientHeight,Math.min(b.scrollTop,r.offsetTop-3))}
 function goScn(id){
   const c=state.scenarios.find(x=>x.id===id);if(!c)return;
   capturePrev();holdNext=false;
@@ -927,7 +933,7 @@ function goScn(id){
   const vids=new Set([media,...state.screens.map(s=>screenMedia.get(mk2(s.id))?.el)].filter(v=>v&&v.tagName==='VIDEO'));
   vids.forEach(v=>{try{v.currentTime=vt(v,T)}catch(e){}});seekAll(T);
   syncVideos();dirty=true;
-  const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
+  scnShow(id);const row=document.querySelector(`#scn [data-row="${CSS.escape(id)}"]`);if(row){row.classList.remove('fired');void row.offsetWidth;row.classList.add('fired')}
   toast('Go: '+c.name);
 }
 $('scn').addEventListener('dblclick',e=>{const b=e.target.closest('[data-c]');if(b)startRename(b.dataset.c)});
@@ -992,8 +998,11 @@ document.querySelector('.add').addEventListener('click',e=>{
   const t=e.target.dataset.add;if(!t)return;
   const s=mk(Object.assign({},PRESETS[t]));
   const n=state.screens.filter(o=>o.name.startsWith(s.name)).length;if(n)s.name+=' '+(n+1);
-  state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
+  screenBeside(s,state.screens);state.screens.push(s);addToAll(s);state.sel=s.id;renderAll();commit();
 });
+// to the right of every screen in its way, in the same plane. A curve of 180° or more is as wide as its diameter
+function screenBeside(s,all){const W=o=>mW(o)*(Math.abs(o.curve||0)>=180?2/Math.PI:1),near=(a,b)=>Math.abs(a-b)<.1;let o;
+  while(o=all.find(o=>near(o.y,s.y)&&near(o.z,s.z)&&Math.abs(o.x-s.x)<(W(o)+W(s))/2))s.x=Math.round((o.x+(W(o)+W(s))/2+.3)*100)/100}
 // adding or deleting a screen applies to every scenario
 function addToAll(s){
   for(const c of state.scenarios){if(c.id===state.active||!c.snap)continue;
@@ -1476,6 +1485,15 @@ renderer.domElement.addEventListener('pointerup',e=>{
   let o=hit&&hit.object;while(o&&!o.userData.id&&!o.userData.model)o=o.parent;
   const id=o?(o.userData.id||o.userData.model):null;
   select(id);
+});
+// double-click a screen to load media onto it
+const dblIn=Object.assign(document.createElement('input'),{type:'file',accept:'image/*,video/*',hidden:true});document.body.append(dblIn);
+dblIn.onchange=()=>{const sc=state.screens.find(x=>x.id===dblIn.dataset.id);if(sc&&dblIn.files[0])loadScreenMedia(sc,dblIn.files[0]);dblIn.value=''};
+renderer.domElement.addEventListener('dblclick',e=>{
+  const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([...meshes.values()].filter(m=>m.visible),true)[0];
+  let o=hit&&hit.object;while(o&&!o.userData.id)o=o.parent;if(!o)return;
+  select(o.userData.id);dblIn.dataset.id=o.userData.id;dblIn.click();
 });
 
 /* click menu: download a screen's media or its current frame */
