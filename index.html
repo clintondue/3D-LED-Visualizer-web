@@ -1133,7 +1133,23 @@ function lyPaintMatte(s,l,A0,comp){const o=lyPose(s,l,T),b=lyRect(s,l,A0),c=lyCr
   if(r){const X=b.x+b.w/2,Y=b.y+b.h/2;cx.translate(X,Y);cx.rotate(r*Math.PI/180);cx.translate(-X,-Y)}
   cx.beginPath();lyPath(cx,l.mask==='layer'?{}:l,c);cx.clip();cx.globalAlpha=o.op/100*lyFade(l,T);lyFill(s,l,b,A0,comp);cx.restore()}
 /* videos in layers start with their layer and wait outside it */
-function lyMark(S,pre){for(const s of S||[])for(const l of s.layers||[]){if(l.src!=='media')continue;const v=screenMedia.get((pre||state.active)+':'+s.id+'#'+l.id+(typeof slSuffix==='function'?slSuffix(l):''))?.el;if(v&&v.tagName==='VIDEO'){v._t0=lyT0(l);v._t1=lyT1(l)}}}
+/* A clip that a scenario uses at different times has a player, and a sound, for each of these times. (Otherwise places share
+   them: copied screens, and on a display computer everything that uses the same file.) */
+function lySplit(){
+  let n=0;const made=new Set(),own=(x,seen,sig)=>{
+    const was=seen.get(x);if(was===undefined||was===sig){seen.set(x,sig);return x}
+    let y=[...seen].find(([o,g])=>g===sig&&(o._file||o.file)===(x._file||x.file))?.[0];
+    if(!y){y=x.el?makeAudio(x.file,true):mediaEl(x._file);made.add(y)}
+    seen.set(y,sig);return y};
+  for(const c of state.scenarios){const on=c.id===state.active,q=on?state:c.snap;if(!q)continue;const seen=new Map(),E=new Set(),put=(k,t0,t1)=>{
+      const m=screenMedia.get(k);if(m?.el?.tagName!=='VIDEO')return;const sig=t0+'|'+t1,el=own(m.el,seen,sig),au=m.au&&own(m.au,seen,sig);
+      if(el!==m.el||au!==m.au){let e=m;if(E.has(m)){e={...m};screenMedia.set(k,e)}e.el=el;if(au){e.au=au;au.video=el}n++;
+        if(on&&made.has(el)){el._t0=t0;try{el.currentTime=vt(el,T)}catch(x){}}}
+      E.add(m)};
+    if(q.content==='media'&&showMedia.has(c.id))seen.set(showMedia.get(c.id),'0|Infinity');
+    for(const s of q.screens||[]){if(s.src==='media')put(c.id+':'+s.id,0,Infinity);for(const l of s.layers||[])if(l.src==='media')put(c.id+':'+s.id+'#'+l.id,lyT0(l),lyT1(l))}}
+  if(n)syncVideos()}
+function lyMark(S,pre){for(const s of S||[]){if(s.src==='media'){const v=screenMedia.get((pre||state.active)+':'+s.id)?.el;if(v&&v._t0!==undefined){v._t0=0;v._t1=Infinity}}for(const l of s.layers||[]){if(l.src!=='media')continue;const v=screenMedia.get((pre||state.active)+':'+s.id+'#'+l.id+(typeof slSuffix==='function'?slSuffix(l):''))?.el;if(v&&v.tagName==='VIDEO'){v._t0=lyT0(l);v._t1=lyT1(l)}}}}
 const vOut=(v,t)=>v._t0>0&&t<v._t0-1e-4||v._t1<Infinity&&t>=v._t1&&v._t1<tOut()-.02;
 let lySig='';
 function lyTick(){const f=()=>{const L=liveVids().filter(v=>v._t0>0||v._t1<Infinity);if(!L.length)return'';
@@ -1618,7 +1634,7 @@ function histTo(i){
 function save(){try{localStorage.setItem('ledviz-v1',JSON.stringify(state))}catch(e){}}
 // go: only the scenario changed, which is no Undo step, and neither is another selection. unsaved: changed since the show was last saved or opened
 let unsaved=false;const noSel=j=>j.replace(/"sel":(?:null|"[^"]*"),/g,'');
-function commit(go){const a=act();if(a)a.snap=snap();const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];const same=h&&mediaSame(h.m,m);if(same&&h.j===j)return;if(h&&(go===true||same&&noSel(h.j)===noSel(j))){h.j=j;h.m=m;save();return}unsaved=true;const gone=hist.splice(hi+1);hist.push({j,m,at:state.active});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save()}
+function commit(go){lySplit();const a=act();if(a)a.snap=snap();const j=JSON.stringify(state),m=mediaNow(),h=hist[hi];const same=h&&mediaSame(h.m,m);if(same&&h.j===j)return;if(h&&(go===true||same&&noSel(h.j)===noSel(j))){h.j=j;h.m=m;save();return}unsaved=true;const gone=hist.splice(hi+1);hist.push({j,m,at:state.active});if(hist.length>120)gone.push(hist.shift());hi=hist.length-1;histForget(gone);save()}
 function load(st){
   const base=sample();
   st=Object.assign(base,st||{});
