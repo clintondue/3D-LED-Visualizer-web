@@ -46,6 +46,12 @@ StageWall Previz by Clinton Due.
 ### Saving
 - **Save** (Ctrl/⌘ + S) downloads the show as a file you can name. A show with media in it is saved as one .zip with its videos, images, audio and models inside.
 - **Open** loads a saved show, either a .json or a .zip, and **New** starts an empty project.
+- The browser remembers the stage by itself, but not its media, so save before you close the page.
+
+### Moving shows to and from StageWall Production
+- **From Previz to Production:** save the show in Previz, then **Open** it in StageWall Production. Production makes a project folder for it and copies the media in.
+- **From Production to Previz:** in Production, use **File ▸ Export for StageWall Previz…** (Cmd/Ctrl + Shift + E), then **Open** the .zip in Previz.
+- Screens, scenarios, media, models, timeline and audio come through both ways. Previz has no Wall Patch, but it keeps the mapping in the file.
 
 ---
 
@@ -98,4 +104,8 @@ The whole app is one file, `index.html`. It loads three.js from a CDN, so there 
 
 ## Related
 
-**StageWall Production** is the desktop version for Mac and Windows. It adds Wall Patch output mapping, Screen Deck control of several displays, and show playback.
+**StageWall Production** is the desktop version for Mac and Windows. It opens and saves the same show files, and adds Wall Patch output mapping, Screen Deck control of display computers, and offline show playback. In StageWall Production, **Help ▸ Open the Web Version** opens this page.
+
+---
+
+Copyright 2026 Clinton Due. All rights reserved.
