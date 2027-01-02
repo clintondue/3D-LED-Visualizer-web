@@ -1838,7 +1838,7 @@ async function saveShow(name){
     show.packed=man;
     try{toast('Packing '+files.length+' media file'+(files.length>1?'s':'')+'…');
       data=await zipMany([{name:'show.json',blob:new Blob([JSON.stringify(show,null,1)],{type:'application/json'})},...files.map((f,i)=>({name:man.files[i].path,blob:f}))],p=>{$('hud').textContent='Packing media… '+Math.round(p*100)+'%'});
-    }catch(e){toast(e.message==='too big'?'The media is over 4 GB, too large to pack into one file.':'The media couldn\'t be packed.');return}
+    }catch(e){toast('The media couldn\'t be packed.');return}
     name=name.replace(/\.json$/i,'')+'.zip';
   }
   const d=dlc||nativeDl()||await window.claude?.use?.('downloads').catch(()=>null);
@@ -2065,40 +2065,53 @@ async function toWav(file,say){
 }
 function crcTab(){if(!CRCT){CRCT=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRCT[i]=c>>>0}}return CRCT}
 async function crcBlob(b,onP){const t=crcTab();let c=0xFFFFFFFF,done=0;const rd=b.stream().getReader();for(;;){const {done:d,value:v}=await rd.read();if(d)break;for(let i=0;i<v.length;i++)c=t[(c^v[i])&255]^(c>>>8);done+=v.length;onP&&onP(done)}return (c^0xFFFFFFFF)>>>0}
-// stored (uncompressed) zip of several files; Blobs are referenced, not copied
+// stored (uncompressed) zip of several files; Blobs are referenced, not copied. Any size: what doesn't fit in the 32-bit
+// fields of a .zip goes into its ZIP64 fields, as StageWall Production does
 async function zipMany(entries,onP){
   const parts=[],cds=[],d=new Date(),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
   const total=entries.reduce((a,e)=>a+e.blob.size,0);let off=0,base=0;
-  if(total>4e9)throw new Error('too big');
+  const M=0xffffffff,big=(...v)=>{const b=new Uint8Array(v.length?4+8*v.length:0),d=new DataView(b.buffer);if(v.length){d.setUint16(0,1,true);d.setUint16(2,8*v.length,true)}v.forEach((n,i)=>d.setBigUint64(4+8*i,BigInt(n),true));return b};
   for(const e of entries){
     const nm=new TextEncoder().encode(e.name),sz=e.blob.size,crc=await crcBlob(e.blob,n=>onP&&onP((base+n)/Math.max(1,total)));base+=sz;
+    const L=sz>=M,far=off>=M,s4=L?M:sz,ver=L||far?45:20,lx=big(...(L?[sz,sz]:[])),cx=big(...(L?[sz,sz]:[]),...(far?[off]:[]));
     const lh=new Uint8Array(30+nm.length),l=new DataView(lh.buffer);
-    l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
-    l.setUint32(14,crc,true);l.setUint32(18,sz,true);l.setUint32(22,sz,true);l.setUint16(26,nm.length,true);lh.set(nm,30);
+    l.setUint32(0,0x04034b50,true);l.setUint16(4,ver,true);l.setUint16(6,0x0800,true);l.setUint16(10,tm,true);l.setUint16(12,dt,true);
+    l.setUint32(14,crc,true);l.setUint32(18,s4,true);l.setUint32(22,s4,true);l.setUint16(26,nm.length,true);l.setUint16(28,lx.length,true);lh.set(nm,30);
     const ch=new Uint8Array(46+nm.length),c=new DataView(ch.buffer);
-    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
-    c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);ch.set(nm,46);
-    parts.push(lh,e.blob);cds.push(ch);off+=lh.length+sz;
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,ver,true);c.setUint16(6,ver,true);c.setUint16(8,0x0800,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true);c.setUint32(20,s4,true);c.setUint32(24,s4,true);c.setUint16(28,nm.length,true);c.setUint16(30,cx.length,true);c.setUint32(42,far?M:off,true);ch.set(nm,46);
+    parts.push(lh,lx,e.blob);cds.push(ch,cx);off+=lh.length+lx.length+sz;
   }
   const cdSize=cds.reduce((a,c)=>a+c.length,0),eo=new Uint8Array(22),ed=new DataView(eo.buffer);
-  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,entries.length,true);ed.setUint16(10,entries.length,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,off,true);
-  return new Blob([...parts,...cds,eo],{type:'application/zip'});
+  const n=entries.length,L=off>=M||n>=0xffff,e6=new Uint8Array(L?76:0),n2=L?0xffff:n;
+  if(L){const d=new DataView(e6.buffer),q=(o,v)=>d.setBigUint64(o,BigInt(v),true); // the ZIP64 end record, and where it is
+    d.setUint32(0,0x06064b50,true);q(4,44);d.setUint16(12,45,true);d.setUint16(14,45,true);q(24,n);q(32,n);q(40,cdSize);q(48,off);d.setUint32(56,0x07064b50,true);q(64,off+cdSize);d.setUint32(72,1,true)}
+  ed.setUint32(0,0x06054b50,true);ed.setUint16(8,n2,true);ed.setUint16(10,n2,true);ed.setUint32(12,cdSize,true);ed.setUint32(16,L?M:off,true);
+  return new Blob([...parts,...cds,e6,eo],{type:'application/zip'});
 }
+const zipPart=async(src,a,b)=>new Uint8Array(await src.slice(a,b).arrayBuffer());
+// what is in a .zip of any size: [{name,how,crc,cs,size,h}], and where its list begins
+async function zipList(src){
+  const read=(a,b)=>zipPart(src,a,b),size=src.size,t0=Math.max(0,size-65557),t=size>22?await read(t0,size):new Uint8Array(0),tv=new DataView(t.buffer);
+  let e=t.length-22;while(e>=0&&tv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('this isn\'t a .zip file, or it\'s damaged');
+  const D=new TextDecoder(),L=[],big=(v,o)=>Number(v.getBigUint64(o,true)),M=0xffffffff;let n=tv.getUint16(e+10,true),cl=tv.getUint32(e+12,true),c0=tv.getUint32(e+16,true);
+  // (more than 4 GB: ZIP64 keeps the large numbers elsewhere)
+  if(e>=20&&tv.getUint32(e-20,true)===0x07064b50){const o=big(tv,e-12),v=o+56<=size?new DataView((await read(o,o+56)).buffer):null;if(!v||v.getUint32(0,true)!==0x06064b50)throw new Error('this file is damaged');n=big(v,32);cl=big(v,40);c0=big(v,48)}
+  if(c0+cl>size)throw new Error('this file is damaged');
+  const b=await read(c0,c0+cl),v=new DataView(b.buffer);
+  for(let i=0,o=0;i<n;i++){if(o+46>b.length||v.getUint32(o,true)!==0x02014b50)throw new Error('this file is damaged');const a=v.getUint16(o+28,true),name=D.decode(b.subarray(o+46,o+46+a));
+    const q={name,how:v.getUint16(o+10,true),crc:v.getUint32(o+16,true),cs:v.getUint32(o+20,true),size:v.getUint32(o+24,true),h:v.getUint32(o+42,true)};
+    for(let p=o+46+a,z=p+v.getUint16(o+30,true);p+4<=z;p+=4+v.getUint16(p+2,true))if(v.getUint16(p,true)===1){let w=p+4;for(const k of ['size','cs','h'])if(q[k]===M){q[k]=big(v,w);w+=8}}
+    L.push(q);o+=46+a+v.getUint16(o+30,true)+v.getUint16(o+32,true)}
+  return {L,c0}}
+const zipSkip=async o=>{const h=new DataView((await zipPart(o.src,o.h,o.h+30)).buffer);return h.getUint16(26,true)+h.getUint16(28,true)};
 async function readZip(file){
-  const N=file.size,tl=new Uint8Array(await file.slice(Math.max(0,N-65557)).arrayBuffer()),tv=new DataView(tl.buffer);
-  let p=-1;for(let i=tl.length-22;i>=0;i--)if(tv.getUint32(i,true)===0x06054b50){p=i;break}
-  if(p<0)throw new Error('not a zip');
-  const n=tv.getUint16(p+10,true),cs=tv.getUint32(p+12,true),co=tv.getUint32(p+16,true);
-  const cd=new DataView(await file.slice(co,co+cs).arrayBuffer()),out=new Map(),dec=new TextDecoder();let q=0;
-  for(let i=0;i<n;i++){
-    if(cd.getUint32(q,true)!==0x02014b50)break;
-    const m=cd.getUint16(q+10,true),csz=cd.getUint32(q+20,true),nl=cd.getUint16(q+28,true),xl=cd.getUint16(q+30,true),cl=cd.getUint16(q+32,true),lo=cd.getUint32(q+42,true);
-    const name=dec.decode(new Uint8Array(cd.buffer,q+46,nl));q+=46+nl+xl+cl;
-    const lhv=new DataView(await file.slice(lo,lo+30).arrayBuffer()),st=lo+30+lhv.getUint16(26,true)+lhv.getUint16(28,true);
-    let b=file.slice(st,st+csz);
-    if(m===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
-    else if(m!==0)continue;
-    out.set(name,b);
+  const out=new Map();
+  for(const x of (await zipList(file)).L){
+    const st=x.h+30+await zipSkip({src:file,h:x.h});let b=file.slice(st,st+x.cs);
+    if(x.how===8){if(!window.DecompressionStream)throw new Error('deflate');b=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}
+    else if(x.how!==0)continue;
+    out.set(x.name,b);
   }
   return out;
 }
