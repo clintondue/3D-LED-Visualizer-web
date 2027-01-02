@@ -90,7 +90,7 @@ On iPad and iPhone, tap the page once to turn the sound on.
 
 ## Running it yourself
 
-The whole app is one file, `index.html`. It loads three.js from a CDN, so there is nothing to build.
+The whole app is one file, `index.html`. Its 3D view is StageWall's own engine, Ash View, which is inside the page. There is nothing to build.
 
 - **Hosting:** put `index.html` on any static host, such as GitHub Pages, Vercel or Netlify.
 - **On your own computer:** run any local web server in this folder, then open the page. For example:
